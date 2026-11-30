@@ -14,8 +14,8 @@ rules:
     comment: ThaEntity is in entity.py. There is no coordinator.
   config-flow: done
   config-flow-test-coverage:
-    status: todo
-    comment: There are no config flow tests.
+    status: done
+    comment: CI fails if tests do not cover 100% of config_flow.py.
   dependency-transparency:
     status: done
     comment: >-
