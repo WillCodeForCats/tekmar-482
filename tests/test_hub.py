@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.tekmar_482.const import DOMAIN, DeviceAttributes, ThaSetback
 from custom_components.tekmar_482.hub import (
@@ -585,6 +586,7 @@ class FakeGateway(FakeSocket):
     """
 
     TYPES = {1001: THERMOSTAT_TYPE, 1002: UNKNOWN_TYPE}
+    ATTRIBUTES = 0b1001
 
     async def write(self, packet):
         """Record the packet and queue the gateway's answer."""
@@ -605,7 +607,9 @@ class FakeGateway(FakeSocket):
         elif method == "DeviceVersion":
             self.reads.append(report(method, address=address, j_number=1234))
         elif method == "DeviceAttributes":
-            self.reads.append(report(method, address=address, attributes=0b1001))
+            self.reads.append(
+                report(method, address=address, attributes=self.ATTRIBUTES)
+            )
         elif method == "SetbackEvents":
             self.reads.append(report(method, address=address, events=3))
         elif method == "ReportingState" and packet.body["state"] == 1:
@@ -657,6 +661,67 @@ async def test_setup_builds_gateway_and_devices(hass, hub):
     assert device.tha_device["attributes"].FanPercent == 1
 
     assert ir.async_get(hass).async_get_issue(DOMAIN, "check_configuration") is None
+
+
+class FloorGateway(FakeGateway):
+    """Gateway whose thermostat reports only RoomAndSlab for its floor sensor."""
+
+    ATTRIBUTES = ROOM_AND_SLAB_ATTR
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_setup_with_floor_sensor_enables_floor_entities(hass, hub):
+    """Test setup enables floor entities a past setup disabled.
+
+    A floor sensor added while Home Assistant was stopped is first seen at
+    setup, after the entities were registered disabled. Entities the user
+    disabled stay disabled.
+    """
+    hub._sock = FloorGateway(hub)
+    by_integration = floor_registry_entry(
+        hass, "number", "slab-setpoint", er.RegistryEntryDisabler.INTEGRATION
+    )
+    by_user = floor_registry_entry(
+        hass, "sensor", "current-floor-temperature", er.RegistryEntryDisabler.USER
+    )
+
+    await hub.async_init_tha()
+
+    registry = er.async_get(hass)
+    assert registry.async_get(by_integration).disabled_by is None
+    assert registry.async_get(by_user).disabled_by is er.RegistryEntryDisabler.USER
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_setup_without_floor_sensor_leaves_floor_entities(hass, hub):
+    """Test setup leaves floor entities disabled with no floor sensor."""
+    hub._sock = FakeGateway(hub)
+    entity_id = floor_registry_entry(
+        hass, "number", "slab-setpoint", er.RegistryEntryDisabler.INTEGRATION
+    )
+
+    await hub.async_init_tha()
+
+    entry = er.async_get(hass).async_get(entity_id)
+    assert entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_floor_entities_stay_disabled_if_new_entities_disabled(hass, hub):
+    """Test floor entities stay disabled if the entry disables new entities."""
+    config_entry = MockConfigEntry(
+        domain=DOMAIN, entry_id="entry_1", pref_disable_new_entities=True
+    )
+    config_entry.add_to_hass(hass)
+    hub._sock = FloorGateway(hub)
+    entity_id = floor_registry_entry(
+        hass, "number", "slab-setpoint", er.RegistryEntryDisabler.INTEGRATION
+    )
+
+    await hub.async_init_tha()
+
+    entry = er.async_get(hass).async_get(entity_id)
+    assert entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
 
 
 class BadTypeGateway(FakeGateway):
