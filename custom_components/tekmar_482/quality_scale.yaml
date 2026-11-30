@@ -45,8 +45,8 @@ rules:
   entity-unique-id: done
   has-entity-name: done
   runtime-data:
-    status: todo
-    comment: The hub is stored in hass.data[DOMAIN] instead of ConfigEntry.runtime_data.
+    status: done
+    comment: The hub is stored in ConfigEntry.runtime_data, typed as TekmarConfigEntry.
   test-before-configure:
     status: todo
     comment: The config flow validates host and port format but does not connect to the packet server.
