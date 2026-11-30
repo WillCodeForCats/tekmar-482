@@ -12,8 +12,9 @@ import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.tekmar_482.const import DOMAIN, DeviceAttributes, ThaSetback
 from custom_components.tekmar_482.hub import (
@@ -27,6 +28,8 @@ from custom_components.tekmar_482.trpc.msg import TrpcPacket, name_from_methodID
 THERMOSTAT_TYPE = 102301  # model 527
 UNKNOWN_TYPE = 999999
 FAN_PERCENT_ATTR = 0b1000
+SLAB_SETPOINT_ATTR = 0b0100
+ROOM_AND_SLAB_ATTR = 0x100
 
 
 def report(method, **fields):
@@ -311,6 +314,160 @@ async def test_quiet_methods_do_not_warn(hub, caplog):
 
 
 @pytest.mark.usefixtures("mock_sleep")
+async def test_attributes_while_running_update_without_reload(hub, mock_reload):
+    """Test changed attributes after setup are stored without a reload (issue #59).
+
+    The gateway can repeat attribute reports while running. Reloading on
+    each one made the devices cycle through "unavailable".
+    """
+    add_inventory(hub, 1001, attributes=FAN_PERCENT_ATTR)
+
+    await run_with(hub, report("DeviceAttributes", address=1001, attributes=0b0001))
+
+    mock_reload.assert_not_called()
+    assert hub._tha_inventory[1001]["attributes"].attrs == 0b0001
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_changed_attributes_refresh_device_state(hub):
+    """Test changed attributes make a thermostat request its state again."""
+    add_inventory(hub, 1001)
+    device = thermostat(1001)
+    hub.tha_devices = [device]
+
+    await run_with(hub, report("DeviceAttributes", address=1001, attributes=0b0001))
+
+    device.request_attribute_state.assert_called_once_with()
+    device.publish_updates.assert_awaited_once_with()
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_repeated_attributes_do_not_refresh_device_state(hub):
+    """Test an attribute report with no change does nothing (issue #59)."""
+    add_inventory(hub, 1001, attributes=FAN_PERCENT_ATTR)
+    device = thermostat(1001)
+    hub.tha_devices = [device]
+
+    await run_with(
+        hub, report("DeviceAttributes", address=1001, attributes=FAN_PERCENT_ATTR)
+    )
+
+    device.request_attribute_state.assert_not_called()
+    device.publish_updates.assert_not_awaited()
+
+
+def floor_registry_entry(hass, platform, suffix, disabled_by):
+    """Register a floor entity for thermostat 1001 and return its entity id."""
+    return (
+        er.async_get(hass)
+        .async_get_or_create(
+            platform,
+            DOMAIN,
+            f"entry_1-527-1001-{suffix}",
+            disabled_by=disabled_by,
+        )
+        .entity_id
+    )
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_floor_sensor_detected_enables_floor_entities(hass, hub):
+    """Test a floor sensor reported after setup enables the floor entities.
+
+    Entities the integration disabled at setup are enabled; entities the
+    user disabled stay disabled.
+    """
+    add_inventory(hub, 1001)
+    device = thermostat(1001)
+    device.model = "527"
+    hub.tha_devices = [device]
+    by_integration = floor_registry_entry(
+        hass, "number", "slab-setpoint", er.RegistryEntryDisabler.INTEGRATION
+    )
+    by_user = floor_registry_entry(
+        hass, "sensor", "current-floor-temperature", er.RegistryEntryDisabler.USER
+    )
+
+    await run_with(
+        hub, report("DeviceAttributes", address=1001, attributes=ROOM_AND_SLAB_ATTR)
+    )
+
+    registry = er.async_get(hass)
+    assert registry.async_get(by_integration).disabled_by is None
+    assert registry.async_get(by_user).disabled_by is er.RegistryEntryDisabler.USER
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_floor_entities_left_alone_if_floor_sensor_was_known(hass, hub):
+    """Test floor entities are not re-enabled when the floor sensor was known."""
+    add_inventory(hub, 1001, attributes=SLAB_SETPOINT_ATTR)
+    device = thermostat(1001)
+    device.model = "527"
+    hub.tha_devices = [device]
+    entity_id = floor_registry_entry(
+        hass, "number", "slab-setpoint", er.RegistryEntryDisabler.INTEGRATION
+    )
+
+    await run_with(
+        hub,
+        report(
+            "DeviceAttributes",
+            address=1001,
+            attributes=SLAB_SETPOINT_ATTR | FAN_PERCENT_ATTR,
+        ),
+    )
+
+    entry = er.async_get(hass).async_get(entity_id)
+    assert entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+
+
+def attribute_requests(hub, attributes, setback_enable=False, protocol=3):
+    """Return the floor requests a thermostat queues for its attributes."""
+    add_inventory(hub, 1001, attributes=attributes)
+    hub._tha_setback_enable = setback_enable
+    hub._tha_pr_ver = protocol
+    device = TekmarThermostat(1001, hub._tha_inventory[1001], hub)
+
+    device.request_attribute_state()
+
+    return [
+        (method_of(p), p.body["setback"] if method_of(p) == "SlabSetpoint" else None)
+        for p in hub._tx_queue
+        if method_of(p) in ("SlabSetpoint", "CurrentFloorTemperature")
+    ]
+
+
+@pytest.mark.parametrize("attributes", [SLAB_SETPOINT_ATTR, ROOM_AND_SLAB_ATTR])
+@pytest.mark.parametrize(
+    ("setback_enable", "setbacks"),
+    [(False, [ThaSetback.CURRENT]), (True, [0x00, 0x03, 0x06])],
+)
+async def test_floor_sensor_requests_slab_state(
+    hub, attributes, setback_enable, setbacks
+):
+    """Test a thermostat with a floor sensor requests its floor state."""
+    requests = attribute_requests(hub, attributes, setback_enable)
+
+    assert requests == [
+        *(("SlabSetpoint", setback) for setback in setbacks),
+        ("CurrentFloorTemperature", None),
+    ]
+
+
+@pytest.mark.parametrize("protocol", [1, 2])
+async def test_floor_temperature_request_needs_protocol_3(hub, protocol):
+    """Test the floor temperature is only requested on protocol v3."""
+    requests = attribute_requests(hub, SLAB_SETPOINT_ATTR, protocol=protocol)
+
+    assert ("CurrentFloorTemperature", None) not in requests
+
+
+async def test_no_floor_requests_without_floor_sensor(hub):
+    """Test a thermostat without a floor sensor requests no floor state."""
+    assert attribute_requests(hub, 0) == []
+
+
+@pytest.mark.usefixtures("mock_sleep")
 async def test_unhandled_method_warns(hub, caplog):
     """Test a known method with no run handler logs a warning."""
     await run_with(hub, report("FirmwareRevision", revision=1))
@@ -322,7 +479,11 @@ async def test_unhandled_method_warns(hub, caplog):
 
 @pytest.mark.usefixtures("mock_sleep")
 async def test_unknown_method_id_is_skipped(hub):
-    """Test a packet with an unknown method ID does not stop the loop."""
+    """Test a packet with an unknown method ID does not stop the loop (issue #23).
+
+    A corrupted packet with method ID 22273 used to crash the run loop with a
+    KeyError.
+    """
     device = thermostat(1001)
     hub.tha_devices = [device]
 
@@ -342,7 +503,7 @@ async def test_unknown_method_id_is_skipped(hub):
     "error", [OSError("reset"), ConnectionError("lost"), ValueError("bad packet")]
 )
 async def test_socket_error_reconnects(hub, mock_sleep, error):
-    """Test a socket error closes the connection, waits, and carries on."""
+    """Test a socket error closes the connection, waits, and carries on (issue #4)."""
     device = thermostat(1001)
     hub.tha_devices = [device]
 
@@ -367,7 +528,7 @@ async def test_unexpected_error_is_not_swallowed(hub):
 
 @pytest.mark.usefixtures("mock_sleep")
 async def test_reconnect_turns_reporting_on(hub):
-    """Test reconnecting opens the socket and turns gateway reporting on."""
+    """Test reconnecting opens the socket and turns gateway reporting on (issue #4)."""
     sock = await run_with(hub, None, is_open=False)
 
     assert len(sock.written) == 1
@@ -377,7 +538,7 @@ async def test_reconnect_turns_reporting_on(hub):
 
 @pytest.mark.usefixtures("mock_sleep")
 async def test_reconnect_requests_setback_state(hub):
-    """Test reconnecting re-requests setback state for thermostats and setpoints."""
+    """Test reconnecting re-requests setback state for devices (issue #4)."""
     setpoint = AsyncMock(spec=TekmarSetpoint)
     setpoint.device_id = 2002
     hub.tha_devices = [thermostat(1001), setpoint, MagicMock(device_id=3003)]
@@ -393,7 +554,7 @@ async def test_reconnect_requests_setback_state(hub):
 
 
 async def test_failed_reconnect_closes_and_retries(hub, mock_sleep):
-    """Test a failed reconnect closes, waits, and tries to connect again."""
+    """Test a failed reconnect closes, waits, and tries again (issue #4)."""
     sock = await run_with(hub, is_open=False, open_results=[False, True])
 
     assert sock.opened == 2
@@ -405,7 +566,11 @@ async def test_failed_reconnect_closes_and_retries(hub, mock_sleep):
 
 @pytest.mark.usefixtures("mock_sleep")
 async def test_silent_gateway_reconnects(hub):
-    """Test the connection is reset after 130 reads with no report."""
+    """Test the connection is reset after 130 reads with no report.
+
+    Issue #4: the integration did not reconnect on its own. Issue #10: this
+    internal timer replaced the ping interval option.
+    """
     sock = await run_with(hub, *([None] * 131))
 
     assert sock.closed == 1
@@ -421,6 +586,7 @@ class FakeGateway(FakeSocket):
     """
 
     TYPES = {1001: THERMOSTAT_TYPE, 1002: UNKNOWN_TYPE}
+    ATTRIBUTES = 0b1001
 
     async def write(self, packet):
         """Record the packet and queue the gateway's answer."""
@@ -441,7 +607,9 @@ class FakeGateway(FakeSocket):
         elif method == "DeviceVersion":
             self.reads.append(report(method, address=address, j_number=1234))
         elif method == "DeviceAttributes":
-            self.reads.append(report(method, address=address, attributes=0b1001))
+            self.reads.append(
+                report(method, address=address, attributes=self.ATTRIBUTES)
+            )
         elif method == "SetbackEvents":
             self.reads.append(report(method, address=address, events=3))
         elif method == "ReportingState" and packet.body["state"] == 1:
@@ -454,7 +622,13 @@ class FakeGateway(FakeSocket):
 
 @pytest.mark.usefixtures("mock_sleep")
 async def test_setup_builds_gateway_and_devices(hass, hub):
-    """Test setup reads the gateway inventory and creates its devices."""
+    """Test setup reads the gateway inventory and creates its devices.
+
+    Also covers:
+    - issue #66: an unknown device type is ignored instead of stopping setup
+    - issue #97: connecting clears the check_configuration repair issue
+    - issue #117: the device firmware version is stored as a string
+    """
     hub._sock = FakeGateway(hub)
     ir.async_create_issue(
         hass,
@@ -487,6 +661,89 @@ async def test_setup_builds_gateway_and_devices(hass, hub):
     assert device.tha_device["attributes"].FanPercent == 1
 
     assert ir.async_get(hass).async_get_issue(DOMAIN, "check_configuration") is None
+
+
+class FloorGateway(FakeGateway):
+    """Gateway whose thermostat reports only RoomAndSlab for its floor sensor."""
+
+    ATTRIBUTES = ROOM_AND_SLAB_ATTR
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_setup_with_floor_sensor_enables_floor_entities(hass, hub):
+    """Test setup enables floor entities a past setup disabled.
+
+    A floor sensor added while Home Assistant was stopped is first seen at
+    setup, after the entities were registered disabled. Entities the user
+    disabled stay disabled.
+    """
+    hub._sock = FloorGateway(hub)
+    by_integration = floor_registry_entry(
+        hass, "number", "slab-setpoint", er.RegistryEntryDisabler.INTEGRATION
+    )
+    by_user = floor_registry_entry(
+        hass, "sensor", "current-floor-temperature", er.RegistryEntryDisabler.USER
+    )
+
+    await hub.async_init_tha()
+
+    registry = er.async_get(hass)
+    assert registry.async_get(by_integration).disabled_by is None
+    assert registry.async_get(by_user).disabled_by is er.RegistryEntryDisabler.USER
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_setup_without_floor_sensor_leaves_floor_entities(hass, hub):
+    """Test setup leaves floor entities disabled with no floor sensor."""
+    hub._sock = FakeGateway(hub)
+    entity_id = floor_registry_entry(
+        hass, "number", "slab-setpoint", er.RegistryEntryDisabler.INTEGRATION
+    )
+
+    await hub.async_init_tha()
+
+    entry = er.async_get(hass).async_get(entity_id)
+    assert entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_floor_entities_stay_disabled_if_new_entities_disabled(hass, hub):
+    """Test floor entities stay disabled if the entry disables new entities."""
+    config_entry = MockConfigEntry(
+        domain=DOMAIN, entry_id="entry_1", pref_disable_new_entities=True
+    )
+    config_entry.add_to_hass(hass)
+    hub._sock = FloorGateway(hub)
+    entity_id = floor_registry_entry(
+        hass, "number", "slab-setpoint", er.RegistryEntryDisabler.INTEGRATION
+    )
+
+    await hub.async_init_tha()
+
+    entry = er.async_get(hass).async_get(entity_id)
+    assert entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+
+
+class BadTypeGateway(FakeGateway):
+    """Gateway that reports type 0xFFFFFFFF, as seen after a power loss."""
+
+    TYPES = {1001: THERMOSTAT_TYPE, 1002: 0xFFFFFFFF}
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_setup_ignores_bad_device_type(hub):
+    """Test a device reporting type 0xFFFFFFFF does not stop setup (issue #9).
+
+    The Setpoint 161 can report this type when it and the gateway power on
+    together, which used to fail setup with KeyError: 4294967295.
+    """
+    hub._sock = BadTypeGateway(hub)
+
+    await hub.async_init_tha()
+
+    assert hub.online is True
+    assert hub.tha_ignore_addr == [1002]
+    assert [d.device_id for d in hub.tha_devices] == [1001]
 
 
 async def test_setup_connection_failure_raises_issue(hass, hub):
