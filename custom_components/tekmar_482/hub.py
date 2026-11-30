@@ -255,6 +255,10 @@ class TekmarHub:
                 await new_thermostat.init_device()
                 self.tha_devices.append(new_thermostat)
 
+                # A floor sensor added since the last setup
+                if self._tha_inventory[address]["attributes"].has_floor:
+                    self._enable_floor_entities(new_thermostat)
+
             elif DEVICE_TYPES[self._tha_inventory[address]["type"]] == ThaType.SETPOINT:
                 new_setpoint = TekmarSetpoint(
                     address, self._tha_inventory[address], self
@@ -524,9 +528,14 @@ class TekmarHub:
         """Enable floor entities the integration disabled at setup.
 
         They were registered disabled because the thermostat reported no
-        floor sensor at setup. Entities a user disabled are left alone.
+        floor sensor at setup. Entities a user disabled are left alone, and
+        nothing is enabled if the entry is set to disable new entities.
         Home Assistant reloads the entry after enabling them.
         """
+        config_entry = self._hass.config_entries.async_get_entry(self._entry_id)
+        if config_entry and config_entry.pref_disable_new_entities:
+            return
+
         registry = er.async_get(self._hass)
         prefix = f"{self._entry_id}-{device.model}-{device.device_id}"
 
