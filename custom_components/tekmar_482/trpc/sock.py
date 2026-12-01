@@ -91,6 +91,11 @@ class TrpcSocket:
         return self._is_open
 
     @property
+    def at_eof(self) -> bool:
+        """Return True if the packet server closed the connection."""
+        return self._sock_reader is None or self._sock_reader.at_eof()
+
+    @property
     def error(self) -> str | None:
         """Return the last error raised while opening the socket."""
         return self._error
