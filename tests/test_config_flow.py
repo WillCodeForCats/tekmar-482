@@ -232,7 +232,7 @@ async def test_reconfigure_keeps_own_host(hass):
     ],
 )  # fmt: skip
 async def test_reconfigure_rejects_bad_input(hass, user_input, errors):
-    """Test reconfigure shows an error and leaves the entry unchanged (issue #81)."""
+    """Test reconfigure shows an error, then accepts corrected input (issue #81)."""
     entry = make_entry(hass)
     make_entry(hass, name="other", host="192.168.1.60")
     result = await entry.start_reconfigure_flow(hass)
@@ -242,6 +242,19 @@ async def test_reconfigure_rejects_bad_input(hass, user_input, errors):
     )
 
     assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
     assert result["errors"] == errors
     assert entry.data[CONF_HOST] == "192.168.1.50"
     assert entry.data[CONF_PORT] == 3000
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "192.168.1.70", CONF_PORT: 3001}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == {
+        CONF_NAME: "tekmarNet",
+        CONF_HOST: "192.168.1.70",
+        CONF_PORT: 3001,
+    }
