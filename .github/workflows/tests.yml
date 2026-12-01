@@ -26,4 +26,19 @@ jobs:
       - name: Install test dependencies
         run: pip install -r requirements-test.txt
       - name: Run tests
-        run: pytest tests/ -v
+        run: >-
+          pytest tests/ -v
+          --cov=custom_components/tekmar_482
+          --cov-report=term-missing
+          --cov-report=json
+      - name: Coverage summary
+        if: ${{ !cancelled() }}
+        run: coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      - name: Check config flow coverage
+        # Bronze quality scale rule config-flow-test-coverage: 100% of config_flow.py
+        run: |
+          summary='.files["custom_components/tekmar_482/config_flow.py"].summary'
+          if ! jq -e "$summary.percent_covered == 100" coverage.json > /dev/null; then
+            echo "config_flow.py coverage is $(jq -r "$summary.percent_covered_display" coverage.json)%, must be 100%"
+            exit 1
+          fi

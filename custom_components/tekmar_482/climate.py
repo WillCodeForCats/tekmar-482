@@ -15,15 +15,14 @@ from homeassistant.components.climate.const import (
     HVACAction,
     HVACMode,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import TekmarConfigEntry
 from .const import (
     DEVICE_FEATURES,
     DEVICE_TYPES,
-    DOMAIN,
     ThaActiveDemand,
     ThaDeviceMode,
     ThaType,
@@ -35,11 +34,11 @@ from .helpers import degCtoE, degEtoC, degHtoC
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: TekmarConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Setup entry."""
-    hub = hass.data[DOMAIN][config_entry.entry_id]
+    hub = config_entry.runtime_data
 
     entities = [
         ThaClimateThermostat(device, config_entry)

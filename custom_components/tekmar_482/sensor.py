@@ -7,16 +7,15 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import TekmarConfigEntry
 from .const import (
     DEVICE_FEATURES,
     DEVICE_TYPES,
-    DOMAIN,
     SETBACK_DESCRIPTION,
     SETBACK_STATE,
     TN_ERRORS,
@@ -30,11 +29,11 @@ from .helpers import degHtoC, regBytes
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: TekmarConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Setup entry."""
-    hub = hass.data[DOMAIN][config_entry.entry_id]
+    hub = config_entry.runtime_data
 
     entities = []
 

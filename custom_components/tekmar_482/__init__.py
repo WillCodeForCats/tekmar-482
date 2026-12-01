@@ -21,8 +21,10 @@ PLATFORMS: list[str] = [
     Platform.NUMBER,
 ]
 
+type TekmarConfigEntry = ConfigEntry[hub.TekmarHub]
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+
+async def async_setup_entry(hass: HomeAssistant, entry: TekmarConfigEntry) -> bool:
     """Set up a Tekmar Gateway from config entry."""
     tekmar_gateway = hub.TekmarHub(
         hass,
@@ -39,7 +41,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await tekmar_gateway.async_abort_setup()
         raise
 
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = tekmar_gateway
+    entry.runtime_data = tekmar_gateway
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -60,14 +62,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: TekmarConfigEntry) -> bool:
     """Unload a config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
     if unload_ok:
-        tekmar_gateway = hass.data[DOMAIN][entry.entry_id]
-        await tekmar_gateway.shutdown()
-        hass.data[DOMAIN].pop(entry.entry_id)
+        await entry.runtime_data.shutdown()
 
     return unload_ok
 

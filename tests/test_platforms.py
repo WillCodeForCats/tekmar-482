@@ -40,7 +40,7 @@ def hub(hass, entry):
     """Return a hub registered for the entry, with no devices."""
     hub = TekmarHub(hass, entry.entry_id, "tekmarNet", "192.168.1.50", 3000, False)
     hub._tha_pr_ver = 3
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = hub
+    entry.runtime_data = hub
     return hub
 
 

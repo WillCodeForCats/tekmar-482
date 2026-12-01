@@ -14,8 +14,8 @@ rules:
     comment: ThaEntity is in entity.py. There is no coordinator.
   config-flow: done
   config-flow-test-coverage:
-    status: todo
-    comment: There are no config flow tests.
+    status: done
+    comment: CI fails if tests do not cover 100% of config_flow.py.
   dependency-transparency:
     status: done
     comment: >-
@@ -45,8 +45,8 @@ rules:
   entity-unique-id: done
   has-entity-name: done
   runtime-data:
-    status: todo
-    comment: The hub is stored in hass.data[DOMAIN] instead of ConfigEntry.runtime_data.
+    status: done
+    comment: The hub is stored in ConfigEntry.runtime_data, typed as TekmarConfigEntry.
   test-before-configure:
     status: todo
     comment: The config flow validates host and port format but does not connect to the packet server.
