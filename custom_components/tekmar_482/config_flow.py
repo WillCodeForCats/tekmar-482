@@ -20,7 +20,7 @@ from .const import (
     DEFAULT_SETBACK_ENABLE,
     DOMAIN,
 )
-from .helpers import host_valid
+from .helpers import async_test_connection, host_valid
 
 
 @callback
@@ -76,6 +76,10 @@ class TekmarGatewayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors[CONF_HOST] = "already_configured"
             elif user_input[CONF_PORT] < 1 or user_input[CONF_PORT] > 65535:
                 errors[CONF_PORT] = "invalid_tcp_port"
+            elif error := await async_test_connection(
+                user_input[CONF_HOST], user_input[CONF_PORT]
+            ):
+                errors["base"] = error
             else:
                 await self.async_set_unique_id(user_input[CONF_NAME])
                 self._abort_if_unique_id_configured()
@@ -115,6 +119,10 @@ class TekmarGatewayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors[CONF_HOST] = "already_configured"
             elif not 1 <= user_input[CONF_PORT] <= 65535:
                 errors[CONF_PORT] = "invalid_tcp_port"
+            elif error := await async_test_connection(
+                user_input[CONF_HOST], user_input[CONF_PORT]
+            ):
+                errors["base"] = error
             else:
                 # The entry's update listener reloads the integration.
                 self.hass.config_entries.async_update_entry(
