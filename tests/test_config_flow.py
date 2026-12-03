@@ -329,3 +329,24 @@ async def test_reconfigure_recovers_from_connection_error(
     assert result["reason"] == "reconfigure_successful"
     assert entry.data[CONF_HOST] == "192.168.1.70"
     assert entry.data[CONF_PORT] == 3001
+
+
+async def test_reconfigure_rejects_host_claimed_during_test(hass, mock_test_connection):
+    """Test reconfigure rejects a host another entry claims during the gateway test."""
+    entry = make_entry(hass)
+
+    async def claim_host(host, port):
+        make_entry(hass, name="other", host=host)
+
+    mock_test_connection.side_effect = claim_host
+    result = await entry.start_reconfigure_flow(hass)
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "192.168.1.70", CONF_PORT: 3001}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+    assert result["errors"] == {CONF_HOST: "already_configured"}
+    assert entry.data[CONF_HOST] == "192.168.1.50"
+    assert entry.data[CONF_PORT] == 3000
