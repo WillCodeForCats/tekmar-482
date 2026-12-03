@@ -123,6 +123,11 @@ class TekmarGatewayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 user_input[CONF_HOST], user_input[CONF_PORT]
             ):
                 errors["base"] = error
+            elif user_input[CONF_HOST] in tekmar_482_entries(self.hass) - {
+                config_entry.data[CONF_HOST].lower()
+            }:
+                # Another entry may have claimed the host during the test.
+                errors[CONF_HOST] = "already_configured"
             else:
                 # The entry's update listener reloads the integration.
                 self.hass.config_entries.async_update_entry(
