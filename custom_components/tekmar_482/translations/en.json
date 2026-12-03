@@ -20,7 +20,9 @@
     "error": {
       "already_configured": "Gateway is already configured!",
       "invalid_host": "Invalid IP address or host name.",
-      "invalid_tcp_port": "Valid port range is 1 to 65535."
+      "invalid_tcp_port": "Valid port range is 1 to 65535.",
+      "cannot_connect": "Unable to connect to the packet server.",
+      "no_response": "Connected to the packet server, but the gateway did not respond."
     },
     "abort": {
       "already_configured": "Gateway is already configured!",
@@ -53,7 +55,9 @@
         },
         "error": {
           "invalid_host": "Invalid IP address.",
-          "invalid_tcp_port": "Valid port range is 1 to 65535."
+          "invalid_tcp_port": "Valid port range is 1 to 65535.",
+          "cannot_connect": "Unable to connect to the packet server.",
+          "no_response": "Connected to the packet server, but the gateway did not respond."
         }
       }
     }
