@@ -1256,7 +1256,19 @@ class TekmarThermostat:
         )
 
     async def set_slab_setpoint(self, setpoint: int, setback: int) -> None:
-        """Store a slab setpoint (degE) for a setback state and notify."""
+        """Store a slab setpoint (degE) for a setback state and notify.
+
+        Some thermostats (532, 552) report a slab setpoint of 0 (0°C) while
+        their mode is off, though the stored setpoint is unchanged. A real
+        slab setpoint can't be 0, so keep the last known value instead.
+        """
+        if setpoint == 0:
+            _LOGGER.debug(
+                "Ignoring slab setpoint 0 for device %s setback %s",
+                self._id,
+                setback,
+            )
+            return
         self._tha_slab_setpoints[SETBACK_SETPOINT_MAP[setback]] = setpoint
         await self.publish_updates()
 

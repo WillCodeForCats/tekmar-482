@@ -215,6 +215,44 @@ async def test_setback_floor_setpoint_availability(hass, entry, hub):
     assert day.available is False
 
 
+@pytest.mark.parametrize(("cls", "setback"), SETBACK_FLOOR_SETPOINTS)
+async def test_floor_setpoint_ignores_zero_report(hass, entry, hub, cls, setback):
+    """Test a floor setpoint keeps its last value when 0 is reported.
+
+    Issue #169: thermostats 532 and 552 report a slab setpoint of 0 (32°F)
+    while their mode is off, though the setpoint itself is unchanged.
+    """
+    hub._tha_setback_enable = 1
+    hub.online = True
+    device = await add_thermostat(hub, attributes=SLAB_SETPOINT_ATTR)
+    (entity,) = of_type(await setup_platform(hass, entry, number), cls)
+
+    await device.set_slab_setpoint(44, setback)  # degE
+    await device.set_slab_setpoint(0, setback)
+
+    assert entity.available is True
+    assert entity.native_value == 22
+
+
+async def test_floor_setpoint_unknown_if_first_report_is_zero(hass, entry, hub):
+    """Test a floor setpoint stays unavailable if only 0 has been reported.
+
+    Issue #169: when Home Assistant starts while the thermostat is off, the
+    first report is 0, so there is no real value to show yet.
+    """
+    hub._tha_setback_enable = 1
+    hub.online = True
+    device = await add_thermostat(hub, attributes=SLAB_SETPOINT_ATTR)
+    (day,) = of_type(
+        await setup_platform(hass, entry, number), number.ThaSlabSetpointDay
+    )
+
+    await device.set_slab_setpoint(0, 0x00)
+
+    assert day.available is False
+    assert day.native_value is None
+
+
 async def test_floor_setpoint_unavailable_without_floor_sensor(hass, entry, hub):
     """Test a floor setpoint is unavailable if the device has no floor sensor."""
     hub._tha_setback_enable = 1
