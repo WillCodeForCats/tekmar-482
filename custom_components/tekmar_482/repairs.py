@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 
-from .helpers import host_valid
+from .helpers import async_test_connection, host_valid
 
 
 class CheckConfigurationRepairFlow(RepairsFlow):
@@ -45,6 +45,10 @@ class CheckConfigurationRepairFlow(RepairsFlow):
                 errors[CONF_HOST] = "invalid_host"
             elif user_input[CONF_PORT] < 1 or user_input[CONF_PORT] > 65535:
                 errors[CONF_PORT] = "invalid_tcp_port"
+            elif error := await async_test_connection(
+                user_input[CONF_HOST], user_input[CONF_PORT]
+            ):
+                errors["base"] = error
             else:
                 self.hass.config_entries.async_update_entry(
                     self._entry, data={**self._entry.data, **user_input}
