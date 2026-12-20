@@ -12,7 +12,11 @@ import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -304,10 +308,224 @@ async def test_unknown_addresses_schedule_one_reload(hub, mock_reload):
 
 
 @pytest.mark.usefixtures("mock_sleep")
-async def test_taking_address_reloads(hub, mock_reload):
-    """Test a device moving to a new address reloads the entry."""
+async def test_taking_address_from_unknown_address_reloads(hub, mock_reload):
+    """Test a move from an address not in the inventory only reloads."""
     await run_with(hub, report("TakingAddress", old_address=1001, new_address=1005))
 
+    mock_reload.assert_called_once_with("entry_1")
+
+
+@pytest.fixture
+def config_entry(hass):
+    """Return the config entry the hub belongs to."""
+    entry = MockConfigEntry(domain=DOMAIN, entry_id="entry_1")
+    entry.add_to_hass(hass)
+    return entry
+
+
+def register_thermostat(hass, config_entry, address, suffixes, **device_kwargs):
+    """Register thermostat 527 at an address with entities.
+
+    Return the device entry and the entity ids, keyed by unique ID suffix.
+    """
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=config_entry.entry_id,
+        identifiers={(DOMAIN, address)},
+        name=f"Tekmarnet Thermostat 527 {address}",
+        **device_kwargs,
+    )
+    entities = {
+        suffix: er.async_get(hass)
+        .async_get_or_create(
+            platform,
+            DOMAIN,
+            f"{config_entry.entry_id}-527-{address}-{suffix}",
+            config_entry=config_entry,
+            device_id=device.id,
+            disabled_by=disabled_by,
+        )
+        .entity_id
+        for platform, suffix, disabled_by in suffixes
+    }
+    return device, entities
+
+
+THERMOSTAT_ENTITIES = (
+    ("climate", "climate", None),
+    ("sensor", "current-temperature", None),
+    ("number", "slab-setpoint", er.RegistryEntryDisabler.INTEGRATION),
+)
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_taking_address_moves_device_and_entities(
+    hass, hub, config_entry, mock_reload
+):
+    """Test a device that takes a new address keeps its device and entities (issue #177).
+
+    Before, the reload set the device up as a new one at the new address,
+    leaving the old device and entities orphaned.
+    """
+    add_inventory(hub, 1001)
+    device, entities = register_thermostat(
+        hass, config_entry, 1001, THERMOSTAT_ENTITIES
+    )
+    dr.async_get(hass).async_update_device(device.id, name_by_user="Bathroom")
+
+    await run_with(hub, report("TakingAddress", old_address=1001, new_address=1005))
+
+    dev_reg = dr.async_get(hass)
+    moved = dev_reg.async_get(device.id)
+    assert moved.identifiers == {(DOMAIN, 1005)}
+    assert moved.name_by_user == "Bathroom"
+    assert not any(
+        (DOMAIN, 1001) in d.identifiers
+        for d in dr.async_entries_for_config_entry(dev_reg, "entry_1")
+    )
+
+    ent_reg = er.async_get(hass)
+    for platform, suffix, disabled_by in THERMOSTAT_ENTITIES:
+        entry = ent_reg.async_get(entities[suffix])
+        assert entry.unique_id == f"entry_1-527-1005-{suffix}"
+        assert entry.device_id == device.id
+        assert entry.disabled_by is disabled_by
+        assert (
+            ent_reg.async_get_entity_id(platform, DOMAIN, f"entry_1-527-1001-{suffix}")
+            is None
+        )
+
+    assert 1005 in hub._tha_inventory
+    assert 1001 not in hub._tha_inventory
+    mock_reload.assert_called_once_with("entry_1")
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_taking_address_moves_saved_settings(
+    hass, hass_storage, hub, config_entry, mock_reload
+):
+    """Test a device's saved settings follow it to its new address (issue #177)."""
+    add_inventory(hub, 1001)
+    await hub.storage_put("1001_config_vent_mode", True)
+
+    await run_with(hub, report("TakingAddress", old_address=1001, new_address=1005))
+
+    assert await hub.storage_get("1005_config_vent_mode") is True
+    assert await hub.storage_get("1001_config_vent_mode") is None
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_taking_address_replaces_leftovers_at_new_address(
+    hass, hub, config_entry, mock_reload
+):
+    """Test registry entries left at the new address make way for the device.
+
+    The gateway only lets a device take a free address, so a device and
+    entities still registered there belong to a device that has gone.
+    """
+    add_inventory(hub, 1001)
+    device, entities = register_thermostat(
+        hass, config_entry, 1001, THERMOSTAT_ENTITIES
+    )
+    leftover_device, leftover_entities = register_thermostat(
+        hass,
+        config_entry,
+        1005,
+        (("climate", "climate", None), ("sensor", "outdoor-only", None)),
+    )
+
+    await run_with(hub, report("TakingAddress", old_address=1001, new_address=1005))
+    await hass.async_block_till_done()
+
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+    assert dev_reg.async_get(leftover_device.id) is None
+    assert ent_reg.async_get(leftover_entities["climate"]) is None
+    assert ent_reg.async_get(leftover_entities["outdoor-only"]) is None
+    assert dev_reg.async_get(device.id).identifiers == {(DOMAIN, 1005)}
+    assert (
+        ent_reg.async_get(entities["climate"]).unique_id == "entry_1-527-1005-climate"
+    )
+    mock_reload.assert_called_once_with("entry_1")
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_taking_address_in_use_does_not_move(
+    hass, hub, config_entry, mock_reload
+):
+    """Test nothing is moved onto an address a known device still uses."""
+    add_inventory(hub, 1001)
+    add_inventory(hub, 1005)
+    device, entities = register_thermostat(
+        hass, config_entry, 1001, THERMOSTAT_ENTITIES
+    )
+    other_device, other_entities = register_thermostat(
+        hass, config_entry, 1005, THERMOSTAT_ENTITIES
+    )
+
+    await run_with(hub, report("TakingAddress", old_address=1001, new_address=1005))
+
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+    assert dev_reg.async_get(device.id).identifiers == {(DOMAIN, 1001)}
+    assert dev_reg.async_get(other_device.id).identifiers == {(DOMAIN, 1005)}
+    assert (
+        ent_reg.async_get(entities["climate"]).unique_id == "entry_1-527-1001-climate"
+    )
+    assert (
+        ent_reg.async_get(other_entities["climate"]).unique_id
+        == "entry_1-527-1005-climate"
+    )
+    mock_reload.assert_called_once_with("entry_1")
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_taking_address_leaves_other_gateway_device(
+    hass, hub, config_entry, mock_reload
+):
+    """Test another gateway's device at the same address stays where it is.
+
+    The device identifier does not include the config entry. Before Home
+    Assistant gave each config entry its own devices, two gateways with a
+    device at the same address shared one device; its identifier is then
+    left alone and only this entry's entities move.
+    """
+    other_entry = MockConfigEntry(domain=DOMAIN, entry_id="entry_2")
+    other_entry.add_to_hass(hass)
+    add_inventory(hub, 1001)
+    _, entities = register_thermostat(hass, config_entry, 1001, THERMOSTAT_ENTITIES)
+    register_thermostat(hass, other_entry, 1001, (("climate", "climate", None),))
+
+    await run_with(hub, report("TakingAddress", old_address=1001, new_address=1005))
+
+    (other_device,) = dr.async_entries_for_config_entry(dr.async_get(hass), "entry_2")
+    assert (DOMAIN, 1001) in other_device.identifiers
+    ent_reg = er.async_get(hass)
+    assert (
+        ent_reg.async_get(entities["climate"]).unique_id == "entry_1-527-1005-climate"
+    )
+    assert ent_reg.async_get_entity_id("climate", DOMAIN, "entry_2-527-1001-climate")
+    mock_reload.assert_called_once_with("entry_1")
+
+
+@pytest.mark.usefixtures("mock_sleep")
+async def test_taking_address_twice_before_reload(hass, hub, config_entry, mock_reload):
+    """Test a device that moves again before the reload ends at its last address."""
+    add_inventory(hub, 1001)
+    device, entities = register_thermostat(
+        hass, config_entry, 1001, THERMOSTAT_ENTITIES
+    )
+
+    await run_with(
+        hub,
+        report("TakingAddress", old_address=1001, new_address=1005),
+        report("TakingAddress", old_address=1005, new_address=1007),
+    )
+
+    assert dr.async_get(hass).async_get(device.id).identifiers == {(DOMAIN, 1007)}
+    assert (
+        er.async_get(hass).async_get(entities["climate"]).unique_id
+        == "entry_1-527-1007-climate"
+    )
     mock_reload.assert_called_once_with("entry_1")
 
 
