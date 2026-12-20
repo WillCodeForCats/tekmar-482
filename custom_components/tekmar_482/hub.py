@@ -7,7 +7,11 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
@@ -491,12 +495,7 @@ class TekmarHub:
             await self._async_handle_setback_state(b)
 
         elif tha_method == "TakingAddress":
-            _LOGGER.warning(
-                "Device at address %s moved to %s. Reloading integration...",
-                b["old_address"],
-                b["new_address"],
-            )
-            self._schedule_reload()
+            await self._async_handle_taking_address(b["old_address"], b["new_address"])
 
         elif tha_method == "DeviceAttributes":
             try:
@@ -558,6 +557,119 @@ class TekmarHub:
             if entry and entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
                 _LOGGER.debug("Enabling %s: floor sensor detected", entity_id)
                 registry.async_update_entity(entity_id, disabled_by=None)
+
+    async def _async_handle_taking_address(self, old: int, new: int) -> None:
+        """Move a device to its new address, then reload.
+
+        The device identifier, entity unique IDs and stored settings all
+        include the address. Without moving them, the reload sets the device
+        up as a new one and leaves the old device and entities orphaned, so
+        entity IDs, names, areas and history no longer follow the device.
+        """
+        _LOGGER.warning(
+            "Device at address %s moved to %s. Reloading integration...", old, new
+        )
+
+        if old == new or old not in self._tha_inventory:
+            self._schedule_reload()
+            return
+
+        if new in self._tha_inventory or new in self.tha_ignore_addr:
+            _LOGGER.warning(
+                "Address %s is still in use by another device. Not moving "
+                "entities from address %s",
+                new,
+                old,
+            )
+            self._schedule_reload()
+            return
+
+        tha_type = self._tha_inventory[old]["type"]
+        self._tha_inventory[new] = self._tha_inventory.pop(old)
+
+        if old in self.tha_ignore_addr:
+            self.tha_ignore_addr.remove(old)
+            self.tha_ignore_addr.append(new)
+        elif tha_type in DEVICE_FEATURES:
+            self._move_registry_entries(old, new, DEVICE_FEATURES[tha_type]["model"])
+
+        # Unloading cancels the run task; finish moving the settings anyway
+        await asyncio.shield(self._storage.move_address(old, new))
+
+        self._schedule_reload()
+
+    def _move_registry_entries(self, old: int, new: int, model: str) -> None:
+        """Move a device and its entities from one address to another.
+
+        Anything already registered at the new address is left over from a
+        device that is no longer there: the gateway only lets a device take a
+        free address. Leftover entities that would collide are removed, and
+        so is the leftover device if it belongs only to this entry.
+        """
+        dev_reg = dr.async_get(self._hass)
+        ent_reg = er.async_get(self._hass)
+
+        old_prefix = f"{self._entry_id}-{model}-{old}-"
+        new_prefix = f"{self._entry_id}-{model}-{new}-"
+
+        for entry in er.async_entries_for_config_entry(ent_reg, self._entry_id):
+            if not entry.unique_id.startswith(old_prefix):
+                continue
+
+            new_unique_id = new_prefix + entry.unique_id.removeprefix(old_prefix)
+            if leftover := ent_reg.async_get_entity_id(
+                entry.domain, DOMAIN, new_unique_id
+            ):
+                _LOGGER.warning("Removing %s left over at address %s", leftover, new)
+                ent_reg.async_remove(leftover)
+
+            _LOGGER.debug("Moving %s to unique ID %s", entry.entity_id, new_unique_id)
+            ent_reg.async_update_entity(entry.entity_id, new_unique_id=new_unique_id)
+
+        device = self._registry_device(dev_reg, old)
+        if device is None or self._device_is_shared(dev_reg, device):
+            # Missing, or shared with another gateway's device at the same
+            # address. The entities attach to the new address's device on reload.
+            return
+
+        if leftover := self._registry_device(dev_reg, new):
+            if self._device_is_shared(dev_reg, leftover):
+                return
+            _LOGGER.warning(
+                "Removing device %s left over at address %s",
+                leftover.name_by_user or leftover.name,
+                new,
+            )
+            dev_reg.async_remove_device(leftover.id)
+
+        identifiers = (device.identifiers - {(DOMAIN, old)}) | {(DOMAIN, new)}
+        dev_reg.async_update_device(device.id, new_identifiers=identifiers)
+
+    def _registry_device(
+        self, dev_reg: dr.DeviceRegistry, address: int
+    ) -> dr.DeviceEntry | None:
+        """Return this entry's registry device for an address."""
+        for device in dr.async_entries_for_config_entry(dev_reg, self._entry_id):
+            if (DOMAIN, address) in device.identifiers:
+                return device
+        return None
+
+    def _device_is_shared(
+        self, dev_reg: dr.DeviceRegistry, device: dr.DeviceEntry
+    ) -> bool:
+        """Return True if another gateway's entry also has this device.
+
+        Before Home Assistant gave each config entry its own devices, two
+        gateways with a device at the same address shared one device.
+        """
+        return any(
+            other.entry_id != self._entry_id
+            and any(
+                d.id == device.id
+                for d in dr.async_entries_for_config_entry(dev_reg, other.entry_id)
+            )
+            for other in self._hass.config_entries.async_entries(DOMAIN)
+        )
 
     async def _async_handle_active_demand(self, b: Record) -> None:
         """Store active demand and request the mode setting for thermostats."""
@@ -1821,6 +1933,35 @@ class StoredData:
             data = await self.store.async_load() or {}
             data.setdefault(self._entry_id, {})[key] = value
 
+            self._data = data
+            await self.store.async_save(data)
+
+    async def move_address(self, old: int, new: int) -> None:
+        """Move the settings saved for a device to its new address.
+
+        Settings for a device are saved under keys that start with its
+        address. Settings left at the new address by an earlier device are
+        dropped.
+        """
+        old_prefix, new_prefix = f"{old}_", f"{new}_"
+
+        async with storage_lock(self._hass):
+            data = await self.store.async_load() or {}
+            settings = data.get(self._entry_id)
+            if not settings or not any(
+                k.startswith((old_prefix, new_prefix)) for k in settings
+            ):
+                return
+
+            moved = {}
+            for key, value in settings.items():
+                if key.startswith(new_prefix):
+                    continue
+                if key.startswith(old_prefix):
+                    key = new_prefix + key.removeprefix(old_prefix)
+                moved[key] = value
+
+            data[self._entry_id] = moved
             self._data = data
             await self.store.async_save(data)
 
