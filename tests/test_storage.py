@@ -55,6 +55,45 @@ async def test_settings_are_kept_per_entry(hass, hass_storage):
     assert await StoredData(hass, "entry_2").get_setting("storage") is False
 
 
+async def test_move_address_moves_device_settings(hass, hass_storage):
+    """Test a device's settings move to its new address (issue #177).
+
+    Settings left at the new address are dropped, and settings for other
+    addresses and other entries are kept.
+    """
+    storage = StoredData(hass, "entry_1")
+    await storage.put_setting("1001_config_vent_mode", True)
+    await storage.put_setting("1001_config_heating", False)
+    await storage.put_setting("1005_config_cooling", True)
+    await storage.put_setting("10010_config_vent_mode", False)
+    await storage.put_setting("storage", True)
+    await StoredData(hass, "entry_2").put_setting("1001_config_vent_mode", False)
+
+    await storage.move_address(1001, 1005)
+
+    reloaded = StoredData(hass, "entry_1")
+    assert await reloaded.get_setting("1005_config_vent_mode") is True
+    assert await reloaded.get_setting("1005_config_heating") is False
+    assert await reloaded.get_setting("1005_config_cooling") is None
+    assert await reloaded.get_setting("1001_config_vent_mode") is None
+    assert await reloaded.get_setting("10010_config_vent_mode") is False
+    assert await reloaded.get_setting("storage") is True
+    other = StoredData(hass, "entry_2")
+    assert await other.get_setting("1001_config_vent_mode") is False
+
+
+async def test_move_address_drops_leftovers_without_settings(hass, hass_storage):
+    """Test a device with no settings does not inherit the new address's."""
+    storage = StoredData(hass, "entry_1")
+    await storage.put_setting("1005_config_vent_mode", True)
+
+    await storage.move_address(1001, 1005)
+
+    assert (
+        await StoredData(hass, "entry_1").get_setting("1005_config_vent_mode") is None
+    )
+
+
 def _entry():
     return MockConfigEntry(
         domain=DOMAIN,
