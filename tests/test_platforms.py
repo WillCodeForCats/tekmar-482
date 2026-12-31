@@ -382,9 +382,12 @@ async def test_active_demand_value(hass, entry, hub, demand, expected):
 @pytest.mark.parametrize("demand", [None, ThaValue.NA_8])
 async def test_active_demand_unavailable_without_report(hass, entry, hub, demand):
     """Test active demand is unavailable until the device reports it (#173)."""
+    hub.online = True
     device = await add_thermostat(hub)
     entity = sensor.ActiveDemand(device, entry)
 
     device._tha_active_demand = demand
-
     assert entity.available is False
+
+    await device.set_active_demand(0x01)
+    assert entity.available is True
