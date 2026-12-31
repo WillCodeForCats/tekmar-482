@@ -57,5 +57,17 @@
         }
       }
     }
+  },
+  "entity": {
+    "sensor": {
+      "active_demand": {
+        "name": "Active Demand",
+        "state": {
+          "idle": "Idle",
+          "heat": "Heat",
+          "cool": "Cool"
+        }
+      }
+    }
   }
 }
