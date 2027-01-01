@@ -20,6 +20,7 @@ from .const import (
     SETBACK_STATE,
     TN_ERRORS,
     ThaActiveDemand,
+    ThaDeviceMode,
     ThaType,
     ThaValue,
 )
@@ -404,11 +405,11 @@ class SetpointTarget(ThaSensorBase):
 
 
 class ActiveDemand(ThaSensorBase):
-    """Current active demand (idle, heat or cool) for a Tekmar device."""
+    """Current active demand (off, idle, heat or cool) for a Tekmar device."""
 
     _attr_icon = "mdi:format-list-bulleted"
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = [demand.name.lower() for demand in ThaActiveDemand]
+    _attr_options = ["off"] + [demand.name.lower() for demand in ThaActiveDemand]
     _attr_translation_key = "active_demand"
 
     @property
@@ -439,6 +440,10 @@ class ActiveDemand(ThaSensorBase):
     @property
     def native_value(self):
         """Return the native value."""
+        # Thermostats can also have 'off' mode
+        if getattr(self._tekmar_tha, "mode_setting", None) == ThaDeviceMode.OFF:
+            return "off"
+
         try:
             return ThaActiveDemand(self._tekmar_tha.active_demand).name.lower()
 
