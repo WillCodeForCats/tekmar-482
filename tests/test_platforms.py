@@ -13,7 +13,12 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.tekmar_482 import climate, number, sensor, switch
-from custom_components.tekmar_482.const import DOMAIN, DeviceAttributes, ThaValue
+from custom_components.tekmar_482.const import (
+    DOMAIN,
+    DeviceAttributes,
+    ThaActiveDemand,
+    ThaValue,
+)
 from custom_components.tekmar_482.hub import TekmarHub, TekmarSetpoint, TekmarThermostat
 from custom_components.tekmar_482.trpc.msg import name_from_methodID
 
@@ -360,7 +365,7 @@ async def test_active_demand_is_an_enum(hass, entry, hub):
     entity = sensor.ActiveDemand(device, entry)
 
     assert entity.device_class == SensorDeviceClass.ENUM
-    assert entity.options == ["idle", "heat", "cool"]
+    assert entity.options == ["off", "idle", "heat", "cool"]
     assert entity.translation_key == "active_demand"
 
 
@@ -377,6 +382,33 @@ async def test_active_demand_value(hass, entry, hub, demand, expected):
 
     assert entity.native_value == expected
     assert entity.native_value is None or entity.native_value in entity.options
+
+
+@pytest.mark.parametrize("demand", [0x00, 0x01, 0x03])
+async def test_thermostat_active_demand_off_when_mode_off(hass, entry, hub, demand):
+    """Test a thermostat reports off while its mode is off, like hvac_action (#173)."""
+    device = await add_thermostat(hub)
+    entity = sensor.ActiveDemand(device, entry)
+    (thermostat,) = await setup_platform(hass, entry, climate)
+
+    await device.set_active_demand(demand)
+    await device.set_mode_setting(0x00)  # off
+
+    assert entity.native_value == "off"
+    assert thermostat.hvac_action == "off"
+
+    await device.set_mode_setting(0x01)  # heat
+    assert entity.native_value == ThaActiveDemand(demand).name.lower()
+
+
+async def test_setpoint_active_demand_has_no_off(hass, entry, hub):
+    """Test a setpoint control, which has no mode, reports its demand (#173)."""
+    device = add_setpoint(hub)
+    entity = sensor.ActiveDemand(device, entry)
+
+    await device.set_active_demand(0x00)
+
+    assert entity.native_value == "idle"
 
 
 @pytest.mark.parametrize("demand", [None, ThaValue.NA_8])
