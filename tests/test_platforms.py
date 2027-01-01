@@ -11,8 +11,12 @@ from homeassistant.components.climate import ClimateEntityFeature
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.setup import async_setup_component
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    MockEntityPlatform,
+)
 
 from custom_components.tekmar_482 import climate, number, select, sensor, switch
 from custom_components.tekmar_482.const import (
@@ -624,6 +628,82 @@ async def test_room_climate_set_temperature_rejects_bad_mode(hass, entry, hub):
         await room.async_set_temperature(temperature=21, hvac_mode="cool")
 
     assert not hub._tx_queue
+
+
+async def add_to_hass(hass, entities):
+    """Add entities to hass so they can be driven through climate services."""
+    assert await async_setup_component(hass, "climate", {})
+    platform = MockEntityPlatform(hass, domain="climate", platform_name=DOMAIN)
+    await platform.async_add_entities(entities)
+
+
+@pytest.mark.parametrize(
+    ("cls", "temperature", "method", "setpoint"),
+    [
+        (climate.ThaClimateThermostat, 21, "HeatSetpoint", 42),
+        (climate.ThaClimateFloor, 23, "SlabSetpoint", 46),
+    ],
+)
+async def test_set_temperature_service_applies_hvac_mode(
+    hass, entry, hub, cls, temperature, method, setpoint
+):
+    """Test climate.set_temperature with hvac_mode turns an off thermostat on.
+
+    Home Assistant passes hvac_mode on to the entity's async_set_temperature
+    rather than applying it, so each climate entity must apply it.
+    """
+    hub.online = True
+    device = await add_thermostat(
+        hub, attributes=ZONE_HEATING_ATTR | SLAB_SETPOINT_ATTR
+    )
+    await device.set_mode_setting(ThaDeviceMode.OFF)
+    entities = await setup_platform(hass, entry, climate)
+    await add_to_hass(hass, entities)
+    (entity,) = of_type(entities, cls)
+    hub._tx_queue.clear()
+
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {
+            "entity_id": entity.entity_id,
+            "temperature": temperature,
+            "hvac_mode": "heat",
+        },
+        blocking=True,
+    )
+
+    mode, target = hub._tx_queue
+    assert name_from_methodID[mode.header["methodID"]] == "ModeSetting"
+    assert mode.body["mode"] == ThaDeviceMode.HEAT
+    assert name_from_methodID[target.header["methodID"]] == method
+    assert target.body["setpoint"] == setpoint
+
+
+async def test_room_set_temperature_service_while_off(hass, entry, hub):
+    """Test the room climate takes a new setpoint while the thermostat is off.
+
+    Its min and max temps were None while off, so Home Assistant's range
+    check failed with a TypeError.
+    """
+    hub.online = True
+    device = await add_thermostat(hub, attributes=ZONE_HEATING_ATTR)
+    await device.set_mode_setting(ThaDeviceMode.OFF)
+    entities = await setup_platform(hass, entry, climate)
+    await add_to_hass(hass, entities)
+    (room,) = of_type(entities, climate.ThaClimateThermostat)
+    hub._tx_queue.clear()
+
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": room.entity_id, "temperature": 21},
+        blocking=True,
+    )
+
+    (packet,) = hub._tx_queue
+    assert name_from_methodID[packet.header["methodID"]] == "HeatSetpoint"
+    assert packet.body["setpoint"] == 42
 
 
 @pytest.mark.parametrize(
