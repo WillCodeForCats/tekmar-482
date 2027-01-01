@@ -737,6 +737,76 @@ async def test_room_climate_target_needs_room_setpoint(
     assert room.supported_features & targets == features
 
 
+@pytest.mark.parametrize(
+    ("mode", "target"),
+    [
+        (ThaDeviceMode.HEAT, None),
+        (ThaDeviceMode.EMERGENCY, None),
+        (ThaDeviceMode.COOL, 25),
+        (ThaDeviceMode.OFF, 25),
+    ],
+)
+async def test_room_climate_target_with_floor_heat_and_cooling(
+    hass, entry, hub, mode, target
+):
+    """Test the cooling setpoint is not the room's target in heat mode.
+
+    With a floor setpoint and cooling but no zone heating, heat mode only
+    heats the floor, whose setpoint is on the floor climate.
+    """
+    device = await add_thermostat(
+        hub, attributes=ZONE_COOLING_ATTR | SLAB_SETPOINT_ATTR
+    )
+    await device.set_setback_state(ThaSetback.OCC_2)
+    await device.set_cool_setpoint(50, ThaSetback.OCC_2)  # degE
+    await device.set_mode_setting(mode)
+    (room,) = of_type(
+        await setup_platform(hass, entry, climate), climate.ThaClimateThermostat
+    )
+    hub._tx_queue.clear()
+
+    assert room.target_temperature == target
+
+    await room.async_set_temperature(temperature=24)
+
+    sent = [
+        (name_from_methodID[p.header["methodID"]], p.body["setpoint"])
+        for p in hub._tx_queue
+    ]
+    assert sent == ([] if target is None else [("CoolSetpoint", 48)])
+
+
+@pytest.mark.parametrize(
+    ("current", "requested", "methods"),
+    [
+        (ThaDeviceMode.COOL, "heat", ["ModeSetting"]),
+        (ThaDeviceMode.HEAT, "cool", ["ModeSetting", "CoolSetpoint"]),
+    ],
+)
+async def test_room_set_temperature_uses_requested_mode(
+    hass, entry, hub, current, requested, methods
+):
+    """Test a mode given with the temperature decides if cooling is set."""
+    hub.online = True
+    device = await add_thermostat(
+        hub, attributes=ZONE_COOLING_ATTR | SLAB_SETPOINT_ATTR
+    )
+    await device.set_mode_setting(current)
+    entities = await setup_platform(hass, entry, climate)
+    await add_to_hass(hass, entities)
+    (room,) = of_type(entities, climate.ThaClimateThermostat)
+    hub._tx_queue.clear()
+
+    await hass.services.async_call(
+        "climate",
+        "set_temperature",
+        {"entity_id": room.entity_id, "temperature": 24, "hvac_mode": requested},
+        blocking=True,
+    )
+
+    assert [name_from_methodID[p.header["methodID"]] for p in hub._tx_queue] == methods
+
+
 # Issue #177: unique ids must not change with the device model ---------------
 
 
