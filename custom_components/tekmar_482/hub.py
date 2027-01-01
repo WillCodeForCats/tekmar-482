@@ -584,21 +584,20 @@ class TekmarHub:
             self._schedule_reload()
             return
 
-        tha_type = self._tha_inventory[old]["type"]
         self._tha_inventory[new] = self._tha_inventory.pop(old)
 
         if old in self.tha_ignore_addr:
             self.tha_ignore_addr.remove(old)
             self.tha_ignore_addr.append(new)
-        elif tha_type in DEVICE_FEATURES:
-            self._move_registry_entries(old, new, DEVICE_FEATURES[tha_type]["model"])
+        else:
+            self._move_registry_entries(old, new)
 
         # Unloading cancels the run task; finish moving the settings anyway
         await asyncio.shield(self._storage.move_address(old, new))
 
         self._schedule_reload()
 
-    def _move_registry_entries(self, old: int, new: int, model: str) -> None:
+    def _move_registry_entries(self, old: int, new: int) -> None:
         """Move a device and its entities from one address to another.
 
         Anything already registered at the new address is left over from a
@@ -609,8 +608,8 @@ class TekmarHub:
         dev_reg = dr.async_get(self._hass)
         ent_reg = er.async_get(self._hass)
 
-        old_prefix = f"{self._entry_id}-{model}-{old}-"
-        new_prefix = f"{self._entry_id}-{model}-{new}-"
+        old_prefix = f"{self._entry_id}-{old}-"
+        new_prefix = f"{self._entry_id}-{new}-"
 
         for entry in er.async_entries_for_config_entry(ent_reg, self._entry_id):
             if not entry.unique_id.startswith(old_prefix):
