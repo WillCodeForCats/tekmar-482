@@ -102,6 +102,7 @@ async def setup(hass, entry):
     [
         ("e1-527-1001-climate", "e1-1001-climate"),
         ("e1-557-1001-slab-setpoint-away", "e1-1001-slab-setpoint-away"),
+        ("e1-557-1001-active-demand", "e1-1001-active-demand"),  # from #173
         ("e1-1001-climate", None),  # already migrated
         ("e1-outdoor-temperature", None),  # gateway entity
         ("e1-gateway-setpoint-group-01", None),
