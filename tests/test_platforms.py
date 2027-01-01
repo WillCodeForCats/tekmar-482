@@ -12,7 +12,7 @@ from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.tekmar_482 import climate, number, sensor, switch
+from custom_components.tekmar_482 import climate, number, select, sensor, switch
 from custom_components.tekmar_482.const import (
     DOMAIN,
     DeviceAttributes,
@@ -421,3 +421,34 @@ async def test_active_demand_unavailable_without_report(hass, entry, hub, demand
 
     await device.set_active_demand(0x01)
     assert entity.available is True
+
+
+# Issue #177: unique ids must not change with the device model ---------------
+
+
+async def device_unique_ids(hass, entry, hub):
+    """Return the unique ids of device entities from every device platform."""
+    ids = set()
+    for platform in (climate, number, select, sensor, switch):
+        for entity in await setup_platform(hass, entry, platform):
+            if getattr(entity, "_tekmar_tha", None) in hub.tha_devices:
+                ids.add(entity.unique_id)
+    return ids
+
+
+async def test_unique_ids_do_not_include_model(hass, entry, hub):
+    """Test entity unique ids are built from the address, not the model.
+
+    Issue #177: with the model in the unique id, replacing a thermostat with
+    another model at the same address orphaned its entities.
+    """
+    await add_thermostat(hub, THERMOSTAT_527, attributes=SLAB_SETPOINT_ATTR)
+    ids_527 = await device_unique_ids(hass, entry, hub)
+
+    hub.tha_devices.clear()
+    await add_thermostat(hub, THERMOSTAT_557, attributes=SLAB_SETPOINT_ATTR)
+    ids_557 = await device_unique_ids(hass, entry, hub)
+
+    assert ids_527
+    assert all(uid.startswith(f"{entry.entry_id}-1001-") for uid in ids_527 | ids_557)
+    assert ids_527 <= ids_557

@@ -377,7 +377,7 @@ def floor_registry_entry(hass, platform, suffix, disabled_by):
         .async_get_or_create(
             platform,
             DOMAIN,
-            f"entry_1-527-1001-{suffix}",
+            f"entry_1-1001-{suffix}",
             disabled_by=disabled_by,
         )
         .entity_id
