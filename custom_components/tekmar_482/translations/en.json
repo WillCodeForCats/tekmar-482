@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Tekmar Gateway 482 Configuration",
+        "title": "Connect to the packet server",
         "data": {
           "name": "Gateway Name",
           "host": "Packet Server Address",
@@ -15,7 +15,7 @@
         }
       },
       "reconfigure": {
-        "title": "Reconfigure Tekmar Gateway 482",
+        "title": "Change the packet server connection",
         "data": {
           "host": "Packet Server Address",
           "port": "Packet Server Port"
@@ -28,6 +28,7 @@
     },
     "error": {
       "already_configured": "Gateway is already configured!",
+      "invalid_name": "Enter a name.",
       "invalid_host": "Invalid IP address or host name.",
       "invalid_tcp_port": "Valid port range is 1 to 65535.",
       "cannot_connect": "Unable to connect to the packet server.",
@@ -41,7 +42,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Tekmar Gateway 482 Options",
+        "title": "Options",
         "data": {
           "setback_enable": "Enable Setback Support"
         },
