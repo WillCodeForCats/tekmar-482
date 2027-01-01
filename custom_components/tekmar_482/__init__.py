@@ -40,6 +40,10 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Downgraded from a future version we cannot read.
         return False
 
+    if entry.minor_version < 2:
+        _migrate_unique_ids_without_model(hass, entry)
+        hass.config_entries.async_update_entry(entry, minor_version=2)
+
     return True
 
 
@@ -61,6 +65,54 @@ def _strip_model(entry_id: str, unique_id: str, models: set[str]) -> str | None:
         return None
 
     return f"{prefix}{address}-{suffix}"
+
+
+@callback
+def _migrate_unique_ids_without_model(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove the device model from entity unique ids.
+
+    With the model in the unique id, replacing a thermostat with another model
+    at the same address created new entities and orphaned the old ones, along
+    with their names, entity ids and history.
+
+    If a device was already replaced, the registry holds entities for both
+    models and both would get the same new unique id. The entity of the model
+    the device registry reports now is migrated; the others keep their old
+    unique id and stay orphaned for the user to delete.
+    """
+    models = {features["model"] for features in DEVICE_FEATURES.values()}
+    ent_reg = er.async_get(hass)
+    dev_reg = dr.async_get(hass)
+
+    # (platform, new unique id) -> entities that would migrate to it
+    targets: dict[tuple[str, str], list[er.RegistryEntry]] = {}
+    for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+        new_id = _strip_model(entry.entry_id, entity.unique_id, models)
+        if new_id is not None:
+            targets.setdefault((entity.domain, new_id), []).append(entity)
+
+    for (platform, new_id), entities in targets.items():
+        if ent_reg.async_get_entity_id(platform, DOMAIN, new_id) is not None:
+            _LOGGER.warning(
+                "Not migrating %s: unique id %s is already in use",
+                ", ".join(e.entity_id for e in entities),
+                new_id,
+            )
+            continue
+
+        entity = entities[0]
+        if len(entities) > 1:
+            current = [e for e in entities if _is_current_model(dev_reg, e)]
+            if len(current) != 1:
+                _LOGGER.warning(
+                    "Not migrating %s: cannot tell which is the installed model",
+                    ", ".join(e.entity_id for e in entities),
+                )
+                continue
+            entity = current[0]
+
+        _LOGGER.debug("Migrating %s unique id to %s", entity.entity_id, new_id)
+        ent_reg.async_update_entity(entity.entity_id, new_unique_id=new_id)
 
 
 def _is_current_model(dev_reg: dr.DeviceRegistry, entity: er.RegistryEntry) -> bool:
