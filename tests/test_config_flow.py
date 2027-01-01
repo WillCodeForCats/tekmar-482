@@ -34,6 +34,16 @@ def make_entry(hass, name="tekmarNet", host="192.168.1.50", port=3000, options=N
     return entry
 
 
+@pytest.fixture(autouse=True)
+def mock_test_connection():
+    """Report a gateway answering at any host and port."""
+    with patch(
+        "custom_components.tekmar_482.config_flow.async_test_connection",
+        AsyncMock(return_value=None),
+    ) as mock:
+        yield mock
+
+
 @pytest.fixture
 def mock_setup_entry():
     """Keep created entries from connecting to a gateway."""
@@ -70,7 +80,7 @@ async def test_user_flow_shows_defaults(hass):
     }
 
 
-async def test_user_flow_creates_entry(hass, mock_setup_entry):
+async def test_user_flow_creates_entry(hass, mock_setup_entry, mock_test_connection):
     """Test the user step creates an entry with a lowercased host."""
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
@@ -90,6 +100,7 @@ async def test_user_flow_creates_entry(hass, mock_setup_entry):
     }
     assert result["result"].unique_id == "tekmarNet"
     mock_setup_entry.assert_awaited_once()
+    mock_test_connection.assert_awaited_once_with("gateway.local", 3000)
 
 
 @pytest.mark.parametrize(
@@ -130,6 +141,36 @@ async def test_user_flow_recovers_from_error(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_HOST] == "192.168.1.50"
     assert len(hass.config_entries.async_entries(DOMAIN)) == 3
+
+
+@pytest.mark.parametrize("error", ["cannot_connect", "no_response"])
+async def test_user_flow_recovers_from_connection_error(
+    hass, mock_setup_entry, mock_test_connection, error
+):
+    """Test the user step reports a failed gateway test, then retries."""
+    mock_test_connection.return_value = error
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    user_input = {CONF_NAME: "tekmarNet", CONF_HOST: "192.168.1.50", CONF_PORT: 3000}
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert result["errors"] == {"base": error}
+    mock_setup_entry.assert_not_awaited()
+
+    mock_test_connection.return_value = None
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == user_input
+    mock_setup_entry.assert_awaited_once()
 
 
 async def test_user_flow_aborts_on_duplicate_name(hass, mock_setup_entry):
@@ -258,3 +299,54 @@ async def test_reconfigure_rejects_bad_input(hass, user_input, errors):
         CONF_HOST: "192.168.1.70",
         CONF_PORT: 3001,
     }
+
+
+@pytest.mark.parametrize("error", ["cannot_connect", "no_response"])
+async def test_reconfigure_recovers_from_connection_error(
+    hass, mock_test_connection, error
+):
+    """Test reconfigure keeps the entry when the gateway test fails, then retries."""
+    entry = make_entry(hass)
+    mock_test_connection.return_value = error
+    result = await entry.start_reconfigure_flow(hass)
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "192.168.1.70", CONF_PORT: 3001}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+    assert result["errors"] == {"base": error}
+    assert entry.data[CONF_HOST] == "192.168.1.50"
+    assert entry.data[CONF_PORT] == 3000
+
+    mock_test_connection.return_value = None
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "192.168.1.70", CONF_PORT: 3001}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_HOST] == "192.168.1.70"
+    assert entry.data[CONF_PORT] == 3001
+
+
+async def test_reconfigure_rejects_host_claimed_during_test(hass, mock_test_connection):
+    """Test reconfigure rejects a host another entry claims during the gateway test."""
+    entry = make_entry(hass)
+
+    async def claim_host(host, port):
+        make_entry(hass, name="other", host=host)
+
+    mock_test_connection.side_effect = claim_host
+    result = await entry.start_reconfigure_flow(hass)
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "192.168.1.70", CONF_PORT: 3001}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+    assert result["errors"] == {CONF_HOST: "already_configured"}
+    assert entry.data[CONF_HOST] == "192.168.1.50"
+    assert entry.data[CONF_PORT] == 3000
