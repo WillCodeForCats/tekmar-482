@@ -3,22 +3,22 @@
 from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DEVICE_FEATURES, DEVICE_TYPES, DOMAIN, ThaType, ThaValue
+from . import TekmarConfigEntry
+from .const import DEVICE_FEATURES, DEVICE_TYPES, ThaType, ThaValue
 from .entity import ThaEntity
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: TekmarConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Setup entry."""
-    hub = hass.data[DOMAIN][config_entry.entry_id]
+    hub = config_entry.runtime_data
 
     entities = []
 
@@ -44,10 +44,7 @@ class ThaFanSelect(ThaSelectBase):
     @property
     def unique_id(self) -> str:
         """Return the unique id."""
-        return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
-            f"{self._tekmar_tha.device_id}-fan-percent"
-        )
+        return f"{self.config_entry_id}-{self._tekmar_tha.device_id}-fan-percent"
 
     @property
     def name(self) -> str:
