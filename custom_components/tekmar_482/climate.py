@@ -284,6 +284,9 @@ class ThaClimateThermostat(ThaClimateBase):
             this_device_setpoint = self._tekmar_tha.heat_setpoint
 
         elif self._tekmar_tha.tha_device["attributes"].ZoneCooling == 1:
+            # Without zone heating, heat mode only heats the floor.
+            if self.hvac_mode == HVACMode.HEAT:
+                return None
             this_device_setpoint = self._tekmar_tha.cool_setpoint
 
         else:
@@ -342,7 +345,9 @@ class ThaClimateThermostat(ThaClimateBase):
             if self._tekmar_tha.tha_device["attributes"].ZoneHeating == 1:
                 heat_setpoint = kwargs.get(ATTR_TEMPERATURE)
 
-            elif self._tekmar_tha.tha_device["attributes"].ZoneCooling == 1:
+            # Without zone heating, heat mode only heats the floor. A mode given
+            # with the temperature is still queued, so check it first.
+            elif (hvac_mode or self.hvac_mode) != HVACMode.HEAT:
                 cool_setpoint = kwargs.get(ATTR_TEMPERATURE)
 
         elif self.supported_features & Feature.TARGET_TEMPERATURE_RANGE:
