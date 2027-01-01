@@ -5,12 +5,22 @@ updates:
     schedule:
       interval: weekly
       time: "06:00"
+    cooldown:
+      default-days: 7
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
       interval: daily
       time: "00:00"
+    cooldown:
+      default-days: 7
     groups:
       python-packages:
         patterns:
           - "*"
+    ignore:
+      # 0.13.317+ require Python 3.14; CI runs 3.13 to match the minimum
+      # HA version in hacs.json (2025.12.0). Remove when min HA moves to
+      # a release that runs on Python 3.14.
+      - dependency-name: "pytest-homeassistant-custom-component"
+        versions: [">=0.13.317"]
