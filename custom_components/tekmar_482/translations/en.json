@@ -60,19 +60,6 @@
           "no_response": "Connected to the packet server, but the gateway did not respond."
         }
       }
-    }
-  },
-  "entity": {
-    "sensor": {
-      "active_demand": {
-        "name": "Active Demand",
-        "state": {
-          "off": "Off",
-          "idle": "Idle",
-          "heat": "Heat",
-          "cool": "Cool"
-        }
-      }
     },
     "unknown_device": {
       "title": "Unknown device on {name} at address {address}",
@@ -85,6 +72,19 @@
               "device_type": "Device model"
             }
           }
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "active_demand": {
+        "name": "Active Demand",
+        "state": {
+          "off": "Off",
+          "idle": "Idle",
+          "heat": "Heat",
+          "cool": "Cool"
         }
       }
     }
