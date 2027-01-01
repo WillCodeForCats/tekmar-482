@@ -35,14 +35,26 @@ type TekmarConfigEntry = ConfigEntry[hub.TekmarHub]
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Migrate an old config entry."""
-    if entry.version > 1:
-        # Downgraded from a future version we cannot read.
+    """Migrate old entry."""
+    _LOGGER.debug(
+        "Migrating from config version %s.%s",
+        config_entry.version,
+        config_entry.minor_version,
+    )
+
+    if entry.version > 2:
         return False
 
-    if entry.minor_version < 2:
+    if config_entry.version == 1:
+        _LOGGER.debug("Migrating from version 1")
         _migrate_unique_ids_without_model(hass, entry)
-        hass.config_entries.async_update_entry(entry, minor_version=2)
+        hass.config_entries.async_update_entry(config_entry, version=2, minor_version=0)
+
+    _LOGGER.warning(
+        "Migrated to config version %s.%s",
+        config_entry.version,
+        config_entry.minor_version,
+    )
 
     return True
 
