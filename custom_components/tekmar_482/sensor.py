@@ -193,7 +193,7 @@ class CurrentTemperature(ThaSensorBase):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}"
+            f"{self.config_entry_id}"
             f"-{self._tekmar_tha.device_id}-current-temperature"
         )
 
@@ -232,7 +232,7 @@ class CurrentFloorTemperature(ThaSensorBase):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-current-floor-temperature"
         )
 
@@ -283,7 +283,7 @@ class RelativeHumidity(ThaSensorBase):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-relative-humidity"
         )
 
@@ -318,7 +318,7 @@ class SetbackState(ThaSensorBase):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-setback-state"
         )
 
@@ -375,7 +375,7 @@ class SetpointTarget(ThaSensorBase):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-setpoint-target"
         )
 
@@ -411,7 +411,7 @@ class SetpointDemand(ThaSensorBase):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-active-demand"
         )
 

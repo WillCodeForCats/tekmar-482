@@ -65,7 +65,7 @@ class ThaHumiditySetMax(ThaNumberBase):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-humidity-max-setpoint"
         )
 
@@ -115,7 +115,7 @@ class ThaHumiditySetMin(ThaNumberBase):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-humidity-min-setpoint"
         )
 
@@ -164,7 +164,7 @@ class ThaHeatSetpoint(ThaNumberBase):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-heat-setpoint"
         )
 
@@ -220,7 +220,7 @@ class ThaHeatSetpointDay(ThaHeatSetpoint):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-heat-setpoint-day"
         )
 
@@ -261,7 +261,7 @@ class ThaHeatSetpointNight(ThaHeatSetpoint):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-heat-setpoint-night"
         )
 
@@ -302,7 +302,7 @@ class ThaHeatSetpointAway(ThaHeatSetpoint):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-heat-setpoint-away"
         )
 
@@ -347,7 +347,7 @@ class ThaCoolSetpoint(ThaNumberBase):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-cool-setpoint"
         )
 
@@ -405,7 +405,7 @@ class ThaCoolSetpointDay(ThaCoolSetpoint):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-cool-setpoint-day"
         )
 
@@ -446,7 +446,7 @@ class ThaCoolSetpointNight(ThaCoolSetpoint):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-cool-setpoint-night"
         )
 
@@ -487,7 +487,7 @@ class ThaCoolSetpointAway(ThaCoolSetpoint):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-cool-setpoint-away"
         )
 
@@ -533,7 +533,7 @@ class ThaSlabSetpoint(ThaNumberBase):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-slab-setpoint"
         )
 
@@ -594,7 +594,7 @@ class ThaSlabSetpointDay(ThaSlabSetpoint):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-slab-setpoint-day"
         )
 
@@ -626,7 +626,7 @@ class ThaSlabSetpointNight(ThaSlabSetpoint):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-slab-setpoint-night"
         )
 
@@ -658,7 +658,7 @@ class ThaSlabSetpointAway(ThaSlabSetpoint):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-slab-setpoint-away"
         )
 
