@@ -132,10 +132,7 @@ class EmergencyHeat(ThaSwitchBase):
     @property
     def unique_id(self) -> str:
         """Return the unique id."""
-        return (
-            f"{self.config_entry_id}-"
-            f"{self._tekmar_tha.device_id}-emergency-heat"
-        )
+        return f"{self.config_entry_id}-{self._tekmar_tha.device_id}-emergency-heat"
 
     @property
     def name(self) -> str:
@@ -166,10 +163,7 @@ class ConfigVentMode(ThaSwitchBase):
     @property
     def unique_id(self) -> str:
         """Return the unique id."""
-        return (
-            f"{self.config_entry_id}-"
-            f"{self._tekmar_tha.device_id}-config-vent-mode"
-        )
+        return f"{self.config_entry_id}-{self._tekmar_tha.device_id}-config-vent-mode"
 
     @property
     def name(self) -> str:

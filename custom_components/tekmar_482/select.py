@@ -44,10 +44,7 @@ class ThaFanSelect(ThaSelectBase):
     @property
     def unique_id(self) -> str:
         """Return the unique id."""
-        return (
-            f"{self.config_entry_id}-"
-            f"{self._tekmar_tha.device_id}-fan-percent"
-        )
+        return f"{self.config_entry_id}-{self._tekmar_tha.device_id}-fan-percent"
 
     @property
     def name(self) -> str:

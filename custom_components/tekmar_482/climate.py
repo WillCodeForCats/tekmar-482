@@ -64,10 +64,7 @@ class ThaClimateThermostat(ThaClimateBase):
     @property
     def unique_id(self) -> str:
         """Return the unique id."""
-        return (
-            f"{self.config_entry_id}-"
-            f"{self._tekmar_tha.device_id}-climate"
-        )
+        return f"{self.config_entry_id}-{self._tekmar_tha.device_id}-climate"
 
     @property
     def name(self) -> str | None:
