@@ -43,6 +43,26 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
+def _strip_model(entry_id: str, unique_id: str, models: set[str]) -> str | None:
+    """Return a device unique id without its model, or None if it has none.
+
+    Old device entity unique ids are "{entry}-{model}-{address}-{suffix}".
+    """
+    prefix = f"{entry_id}-"
+    if not unique_id.startswith(prefix):
+        return None
+
+    parts = unique_id[len(prefix) :].split("-", 2)
+    if len(parts) != 3:
+        return None
+
+    model, address, suffix = parts
+    if model not in models or not address.isdigit():
+        return None
+
+    return f"{prefix}{address}-{suffix}"
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: TekmarConfigEntry) -> bool:
     """Set up a Tekmar Gateway from config entry."""
     tekmar_gateway = hub.TekmarHub(
