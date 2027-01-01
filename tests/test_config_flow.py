@@ -103,6 +103,21 @@ async def test_user_flow_creates_entry(hass, mock_setup_entry, mock_test_connect
     mock_test_connection.assert_awaited_once_with("gateway.local", 3000)
 
 
+async def test_user_flow_stores_port_as_int(hass, mock_setup_entry):
+    """Test a float port, as the number selector returns, is stored as an int."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_NAME: "tekmarNet", CONF_HOST: "192.168.1.50", CONF_PORT: 3000.0},
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert isinstance(result["data"][CONF_PORT], int)
+
+
 @pytest.mark.parametrize(
     ("user_input", "errors"),
     [
