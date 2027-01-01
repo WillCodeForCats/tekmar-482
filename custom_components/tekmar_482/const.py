@@ -40,6 +40,9 @@ DEVICE_OVERRIDES_KEY = "device_overrides"
 # Seconds allowed for the gateway to report its inventory during setup.
 SETUP_TIMEOUT = 120
 
+# Seconds allowed for the gateway to answer the config flow connection test.
+CONNECTION_TEST_TIMEOUT = 5
+
 # from voluptuous/validators.py
 DOMAIN_REGEX = re.compile(
     # start anchor, because fullmatch is not available in python 2.7
