@@ -421,12 +421,6 @@ class ActiveDemand(ThaSensorBase):
         )
 
     @property
-    def entity_registry_enabled_default(self) -> bool:
-        """Return the entity registry enabled default."""
-        # Thermostats already show demand as the climate entity's hvac_action.
-        return DEVICE_TYPES[self._tekmar_tha.tha_device["type"]] != ThaType.THERMOSTAT
-
-    @property
     def available(self) -> bool:
         """Return the available."""
         if (

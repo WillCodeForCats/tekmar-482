@@ -342,21 +342,19 @@ async def test_device_sw_version_is_a_string(hub):
 # Issue #173: active demand as a distinct enum sensor ------------------------
 
 
-async def test_thermostat_gets_active_demand_disabled(hass, entry, hub):
-    """Test a thermostat gets an active demand sensor, disabled by default (#173)."""
+async def test_thermostat_and_setpoint_get_active_demand(hass, entry, hub):
+    """Test thermostats and setpoint controls get an enabled active demand (#173).
+
+    The climate entity's hvac_action shows demand in history, but its
+    changes are not logged in the activity feed, so the sensor is enabled.
+    """
     await add_thermostat(hub)
+    add_setpoint(hub)
 
     demand = of_type(await setup_platform(hass, entry, sensor), sensor.ActiveDemand)
 
-    assert len(demand) == 1
-    assert demand[0].entity_registry_enabled_default is False
-
-
-def test_setpoint_active_demand_stays_enabled(hass, entry, hub):
-    """Test a setpoint control's active demand sensor stays enabled (#173)."""
-    device = add_setpoint(hub)
-
-    assert sensor.ActiveDemand(device, entry).entity_registry_enabled_default is True
+    assert len(demand) == 2
+    assert all(e.entity_registry_enabled_default for e in demand)
 
 
 async def test_active_demand_is_an_enum(hass, entry, hub):
