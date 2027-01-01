@@ -139,6 +139,31 @@ async def test_migration_removes_model_from_unique_ids(hass):
     assert (entry.version, entry.minor_version) == (2, 0)
 
 
+async def test_migration_records_previous_unique_id(hass):
+    """Test migrated entities keep their registry entry and old id (issue #177).
+
+    The entity registry stores the replaced unique id in previous_unique_id.
+    Entities the migration leaves alone, such as gateway entities, get none.
+    """
+    entry = make_entry(hass)
+    device_id = add_device(hass, entry, 1101, "532")
+    old_id = f"{entry.entry_id}-532-1101-heat-setpoint"
+    setpoint = add_entity(hass, entry, "number", old_id, device_id)
+    gateway = add_entity(hass, entry, "sensor", f"{entry.entry_id}-network-error")
+
+    registry = er.async_get(hass)
+    before = registry.async_get(setpoint)
+    assert before.previous_unique_id is None
+
+    assert await setup(hass, entry)
+
+    after = registry.async_get(setpoint)
+    assert after.unique_id == f"{entry.entry_id}-1101-heat-setpoint"
+    assert after.previous_unique_id == old_id
+    assert (after.id, after.created_at) == (before.id, before.created_at)
+    assert registry.async_get(gateway).previous_unique_id is None
+
+
 async def test_migration_after_swap_keeps_installed_model(hass):
     """Test a swapped thermostat migrates the installed model's entity (issue #177).
 
