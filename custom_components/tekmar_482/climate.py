@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from homeassistant.components.climate import ClimateEntity
 from homeassistant.components.climate.const import (
+    ATTR_HVAC_MODE,
     ATTR_TARGET_TEMP_HIGH,
     ATTR_TARGET_TEMP_LOW,
     FAN_AUTO,
@@ -336,9 +337,12 @@ class ThaClimateThermostat(ThaClimateBase):
             return None
 
     async def async_set_temperature(self, **kwargs):
-        """Set temperature."""
+        """Set temperature, and the hvac mode if one is given."""
         heat_setpoint = None
         cool_setpoint = None
+
+        if (hvac_mode := kwargs.get(ATTR_HVAC_MODE)) is not None:
+            await self.async_handle_set_hvac_mode_service(hvac_mode)
 
         if self.supported_features & Feature.TARGET_TEMPERATURE:
             if self._tekmar_tha.tha_device["attributes"].ZoneHeating == 1:
@@ -520,7 +524,10 @@ class ThaClimateFloor(ThaClimateBase):
         return None
 
     async def async_set_temperature(self, **kwargs):
-        """Set the floor setpoint."""
+        """Set the floor setpoint, and the hvac mode if one is given."""
+        if (hvac_mode := kwargs.get(ATTR_HVAC_MODE)) is not None:
+            await self.async_handle_set_hvac_mode_service(hvac_mode)
+
         if (temperature := kwargs.get(ATTR_TEMPERATURE)) is None:
             return
 
