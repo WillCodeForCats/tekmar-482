@@ -2,6 +2,6 @@
   "name": "Tekmar Gateway 482",
   "filename": "tekmar_482.zip",
   "hide_default_branch": true,
-  "homeassistant": "2025.12.0",
+  "homeassistant": "2026.12.0",
   "zip_release": true
 }
