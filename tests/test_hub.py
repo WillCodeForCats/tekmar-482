@@ -313,7 +313,7 @@ async def test_taking_address_reloads(hub, mock_reload):
 
 @pytest.mark.usefixtures("mock_sleep")
 async def test_quiet_methods_do_not_warn(hub, caplog):
-    """Test null, date/time, and attribute reports are ignored quietly."""
+    """Test null, date/time, and attribute reports are handled without warnings."""
     add_inventory(hub, 1001)
 
     with caplog.at_level(logging.WARNING):
