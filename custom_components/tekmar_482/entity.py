@@ -6,6 +6,7 @@ from homeassistant.helpers.entity import Entity
 
 # Entities that depend on a floor sensor: (platform, unique_id suffix)
 FLOOR_ENTITIES = (
+    ("climate", "floor-climate"),
     ("sensor", "current-floor-temperature"),
     ("number", "slab-setpoint"),
     ("number", "slab-setpoint-day"),

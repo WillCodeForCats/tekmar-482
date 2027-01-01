@@ -40,11 +40,12 @@ async def async_setup_entry(
     """Setup entry."""
     hub = config_entry.runtime_data
 
-    entities = [
-        ThaClimateThermostat(device, config_entry)
-        for device in hub.tha_devices
-        if DEVICE_TYPES[device.tha_device["type"]] == ThaType.THERMOSTAT
-    ]
+    entities = []
+
+    for device in hub.tha_devices:
+        if DEVICE_TYPES[device.tha_device["type"]] == ThaType.THERMOSTAT:
+            entities.append(ThaClimateThermostat(device, config_entry))
+            entities.append(ThaClimateFloor(device, config_entry))
 
     if entities:
         async_add_entities(entities)
@@ -60,6 +61,9 @@ class ThaClimateThermostat(ThaClimateBase):
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_max_humidity = 80
     _attr_min_humidity = 20
+    _attr_translation_key = "thermostat"
+    # The thermostat is the device's main entity, so it takes the device name.
+    _attr_name = None
 
     @property
     def unique_id(self) -> str:
@@ -67,30 +71,10 @@ class ThaClimateThermostat(ThaClimateBase):
         return f"{self.config_entry_id}-{self._tekmar_tha.device_id}-climate"
 
     @property
-    def name(self) -> str | None:
-        """Return the name."""
-        return None
-
-    @property
-    def _single_setpoint(self) -> str | None:
-        """Return which setpoint a single target temperature maps to."""
-        attributes = self._tekmar_tha.tha_device["attributes"]
-        if attributes.ZoneHeating == 1:
-            return "heat"
-        if attributes.ZoneCooling == 1:
-            return "cool"
-        if attributes.SlabSetpoint == 1:
-            return "slab"
-        return None
-
-    @property
     def max_temp(self):
         """Return the max temp."""
         if self.hvac_mode == HVACMode.OFF:
             return None
-
-        if self._single_setpoint == "slab":
-            return self._tekmar_tha.config_slab_setpoint_max
 
         if (
             self._tekmar_tha.config_heat_setpoint_max
@@ -104,9 +88,6 @@ class ThaClimateThermostat(ThaClimateBase):
         """Return the min temp."""
         if self.hvac_mode == HVACMode.OFF:
             return None
-
-        if self._single_setpoint == "slab":
-            return self._tekmar_tha.config_slab_setpoint_min
 
         if (
             self._tekmar_tha.config_heat_setpoint_min
@@ -125,7 +106,10 @@ class ThaClimateThermostat(ThaClimateBase):
             and self._tekmar_tha.tha_device["attributes"].ZoneCooling == 1
         ):
             supported_features = supported_features | Feature.TARGET_TEMPERATURE_RANGE
-        else:
+        elif (
+            self._tekmar_tha.tha_device["attributes"].ZoneHeating == 1
+            or self._tekmar_tha.tha_device["attributes"].ZoneCooling == 1
+        ):
             supported_features = supported_features | Feature.TARGET_TEMPERATURE
 
         if self._tekmar_tha.tha_device["attributes"].FanPercent == 1:
@@ -301,15 +285,11 @@ class ThaClimateThermostat(ThaClimateBase):
     @property
     def target_temperature(self):
         """Return the target temperature."""
-        setpoint = self._single_setpoint
-        if setpoint == "heat":
+        if self._tekmar_tha.tha_device["attributes"].ZoneHeating == 1:
             this_device_setpoint = self._tekmar_tha.heat_setpoint
 
-        elif setpoint == "cool":
+        elif self._tekmar_tha.tha_device["attributes"].ZoneCooling == 1:
             this_device_setpoint = self._tekmar_tha.cool_setpoint
-
-        elif setpoint == "slab":
-            this_device_setpoint = self._tekmar_tha.slab_setpoint
 
         else:
             return None
@@ -359,18 +339,13 @@ class ThaClimateThermostat(ThaClimateBase):
         """Set temperature."""
         heat_setpoint = None
         cool_setpoint = None
-        slab_setpoint = None
 
         if self.supported_features & Feature.TARGET_TEMPERATURE:
-            setpoint = self._single_setpoint
-            if setpoint == "heat":
+            if self._tekmar_tha.tha_device["attributes"].ZoneHeating == 1:
                 heat_setpoint = kwargs.get(ATTR_TEMPERATURE)
 
-            elif setpoint == "cool":
+            elif self._tekmar_tha.tha_device["attributes"].ZoneCooling == 1:
                 cool_setpoint = kwargs.get(ATTR_TEMPERATURE)
-
-            elif setpoint == "slab":
-                slab_setpoint = kwargs.get(ATTR_TEMPERATURE)
 
         elif self.supported_features & Feature.TARGET_TEMPERATURE_RANGE:
             heat_setpoint = kwargs.get(ATTR_TARGET_TEMP_LOW)
@@ -383,10 +358,6 @@ class ThaClimateThermostat(ThaClimateBase):
         if cool_setpoint is not None:
             cool_setpoint = int(round(degCtoE(cool_setpoint), 0))
             await self._tekmar_tha.set_cool_setpoint_txqueue(cool_setpoint)
-
-        if slab_setpoint is not None:
-            slab_setpoint = int(round(degCtoE(slab_setpoint), 0))
-            await self._tekmar_tha.set_slab_setpoint_txqueue(slab_setpoint)
 
     async def async_set_hvac_mode(self, hvac_mode):
         """Set hvac mode."""
@@ -445,3 +416,145 @@ class ThaClimateThermostat(ThaClimateBase):
 
         else:
             pass
+
+
+class ThaClimateFloor(ThaClimateBase):
+    """The floor (slab) side of a Tekmar thermostat.
+
+    The thermostat has one mode for both its room and floor setpoints. This
+    entity shows the floor as heating whenever the thermostat's mode heats,
+    and only changes the thermostat's mode when the floor is switched between
+    heating and off.
+    """
+
+    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_translation_key = "floor"
+    _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT]
+    _attr_supported_features = (
+        Feature.TARGET_TEMPERATURE | Feature.TURN_OFF | Feature.TURN_ON
+    )
+
+    _HEATING_MODES = (ThaDeviceMode.HEAT, ThaDeviceMode.AUTO, ThaDeviceMode.EMERGENCY)
+
+    @property
+    def unique_id(self) -> str:
+        """Return the unique id."""
+        return f"{self.config_entry_id}-{self._tekmar_tha.device_id}-floor-climate"
+
+    @property
+    def entity_registry_enabled_default(self) -> bool:
+        """Return the entity registry enabled default."""
+        return self._tekmar_tha.tha_device["attributes"].has_floor
+
+    @property
+    def available(self) -> bool:
+        """Return the available."""
+        if not self._tekmar_tha.tha_device["attributes"].has_floor:
+            return False
+        return super().available
+
+    @property
+    def min_temp(self):
+        """Return the min temp."""
+        return self._tekmar_tha.config_slab_setpoint_min
+
+    @property
+    def max_temp(self):
+        """Return the max temp."""
+        return self._tekmar_tha.config_slab_setpoint_max
+
+    @property
+    def current_temperature(self):
+        """Return the current floor temperature."""
+        if self._tekmar_tha.current_floor_temperature in (
+            ThaValue.NA_16,
+            ThaValue.OFF,
+            None,
+        ):
+            return None
+
+        try:
+            return degHtoC(self._tekmar_tha.current_floor_temperature)
+        except TypeError:
+            return None
+
+    @property
+    def target_temperature(self):
+        """Return the floor setpoint."""
+        if self._tekmar_tha.slab_setpoint in (ThaValue.NA_8, None):
+            return None
+
+        try:
+            return degEtoC(self._tekmar_tha.slab_setpoint)
+        except TypeError:
+            return None
+
+    @property
+    def hvac_mode(self):
+        """Return heat if the thermostat's mode heats, else off."""
+        if self._tekmar_tha.mode_setting is None:
+            return None
+        if self._tekmar_tha.mode_setting in self._HEATING_MODES:
+            return HVACMode.HEAT
+        return HVACMode.OFF
+
+    @property
+    def hvac_action(self):
+        """Return the hvac action.
+
+        The thermostat reports one demand for the whole zone, so heat demand
+        can't be told apart between the room and the floor.
+        """
+        if self.hvac_mode != HVACMode.HEAT:
+            return HVACAction.OFF
+
+        if self._tekmar_tha.active_demand == ThaActiveDemand.HEAT:
+            return HVACAction.HEATING
+
+        if self._tekmar_tha.active_demand in (
+            ThaActiveDemand.IDLE,
+            ThaActiveDemand.COOL,
+        ):
+            return HVACAction.IDLE
+
+        return None
+
+    async def async_set_temperature(self, **kwargs):
+        """Set the floor setpoint."""
+        if (temperature := kwargs.get(ATTR_TEMPERATURE)) is None:
+            return
+
+        slab_setpoint = int(round(degCtoE(temperature), 0))
+        await self._tekmar_tha.set_slab_setpoint_txqueue(slab_setpoint)
+
+    async def async_set_hvac_mode(self, hvac_mode):
+        """Set hvac mode.
+
+        Only a change between heating and off changes the thermostat's mode.
+        Turning the floor off in auto leaves the room cooling, if it can.
+        """
+        if hvac_mode == self.hvac_mode:
+            return
+
+        if hvac_mode == HVACMode.HEAT:
+            value = ThaDeviceMode.HEAT
+        elif hvac_mode == HVACMode.OFF:
+            if (
+                self._tekmar_tha.mode_setting == ThaDeviceMode.AUTO
+                and self._tekmar_tha.tha_device["attributes"].ZoneCooling == 1
+            ):
+                value = ThaDeviceMode.COOL
+            else:
+                value = ThaDeviceMode.OFF
+        else:
+            raise NotImplementedError
+
+        await self._tekmar_tha.set_mode_setting_txqueue(value)
+
+    async def async_turn_on(self):
+        """Turn the floor on."""
+        await self.async_set_hvac_mode(HVACMode.HEAT)
+
+    async def async_turn_off(self):
+        """Turn the floor off."""
+        await self.async_set_hvac_mode(HVACMode.OFF)

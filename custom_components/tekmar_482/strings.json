@@ -63,6 +63,12 @@
     }
   },
   "entity": {
+    "climate": {
+      "floor": {
+        "name": "Floor"
+      },
+      "thermostat": {}
+    },
     "sensor": {
       "active_demand": {
         "name": "Active Demand",
