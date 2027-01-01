@@ -20,6 +20,7 @@ from .const import (
     SETBACK_STATE,
     TN_ERRORS,
     ThaActiveDemand,
+    ThaDeviceMode,
     ThaType,
     ThaValue,
 )
@@ -45,6 +46,7 @@ async def async_setup_entry(
         if DEVICE_TYPES[device.tha_device["type"]] == ThaType.THERMOSTAT:
             entities.append(CurrentTemperature(device, config_entry))
             entities.append(SetbackState(device, config_entry))
+            entities.append(ActiveDemand(device, config_entry))
 
             if DEVICE_FEATURES[device.tha_device["type"]][
                 "humid"
@@ -60,7 +62,7 @@ async def async_setup_entry(
             entities.append(CurrentTemperature(device, config_entry))
             entities.append(SetbackState(device, config_entry))
             entities.append(SetpointTarget(device, config_entry))
-            entities.append(SetpointDemand(device, config_entry))
+            entities.append(ActiveDemand(device, config_entry))
 
     if entities:
         async_add_entities(entities)
@@ -402,10 +404,13 @@ class SetpointTarget(ThaSensorBase):
             return None
 
 
-class SetpointDemand(ThaSensorBase):
-    """Current setpoint demand for a Tekmar setpoint control."""
+class ActiveDemand(ThaSensorBase):
+    """Current active demand (off, idle, heat or cool) for a Tekmar device."""
 
     _attr_icon = "mdi:format-list-bulleted"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["off"] + [demand.name.lower() for demand in ThaActiveDemand]
+    _attr_translation_key = "active_demand"
 
     @property
     def unique_id(self) -> str:
@@ -414,11 +419,6 @@ class SetpointDemand(ThaSensorBase):
             f"{self.config_entry_id}-{self._tekmar_tha.model}-"
             f"{self._tekmar_tha.device_id}-active-demand"
         )
-
-    @property
-    def name(self) -> str:
-        """Return the name."""
-        return "Active Demand"
 
     @property
     def available(self) -> bool:
@@ -434,8 +434,12 @@ class SetpointDemand(ThaSensorBase):
     @property
     def native_value(self):
         """Return the native value."""
+        # Thermostats can also have 'off' mode
+        if getattr(self._tekmar_tha, "mode_setting", None) == ThaDeviceMode.OFF:
+            return "off"
+
         try:
-            return ThaActiveDemand(self._tekmar_tha.active_demand).name
+            return ThaActiveDemand(self._tekmar_tha.active_demand).name.lower()
 
         except (KeyError, ValueError):
             return None
