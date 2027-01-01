@@ -1,16 +1,26 @@
 """The Tekmar 482 Gateway Integration."""
 
 import asyncio
+import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.storage import Store
 
 from . import hub
-from .const import CONF_SETBACK_ENABLE, DOMAIN, STORAGE_KEY, STORAGE_VERSION_MAJOR
+from .const import (
+    CONF_SETBACK_ENABLE,
+    DEVICE_FEATURES,
+    DOMAIN,
+    STORAGE_KEY,
+    STORAGE_VERSION_MAJOR,
+)
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[str] = [
     Platform.SENSOR,
