@@ -74,9 +74,6 @@ class ThaClimateThermostat(ThaClimateBase):
     @property
     def max_temp(self):
         """Return the max temp."""
-        if self.hvac_mode == HVACMode.OFF:
-            return None
-
         if (
             self._tekmar_tha.config_heat_setpoint_max
             >= self._tekmar_tha.config_cool_setpoint_max
@@ -87,9 +84,6 @@ class ThaClimateThermostat(ThaClimateBase):
     @property
     def min_temp(self):
         """Return the min temp."""
-        if self.hvac_mode == HVACMode.OFF:
-            return None
-
         if (
             self._tekmar_tha.config_heat_setpoint_min
             <= self._tekmar_tha.config_cool_setpoint_min
