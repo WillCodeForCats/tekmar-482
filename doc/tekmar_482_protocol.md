@@ -10,14 +10,14 @@ This document specifies the serial host protocol (**tPCK / tRPC / tHA**) and the
 
 The Tekmar 482 Gateway bridges an RS-232 host interface to up to five independent **tekmarNet (tN4 / tN2)** communication buses, supporting up to **120 devices** across all buses.
 
-| Parameter | Value |
-| :--- | :--- |
-| **Host Interface** | RS-232 (3-wire: TXD, RXD, GND) |
-| **Serial Configuration** | **9600 bps, 8 data bits, No parity, 1 stop bit (8N1)**, no flow control |
-| **Byte Order (tRPC / tHA)** | Little-Endian (`uint16 LE`, `uint32 LE`) |
-| **Protocol Version** | `3` (`0x0003`) |
-| **Maximum Managed Devices** | `120` devices across 5 buses (1 Boiler bus + 4 Zone/Mixing buses) |
-| **Setpoint / Scene Groups** | `12` groups (`1..12`) |
+| Parameter                   | Value                                                                   |
+| :-------------------------- | :---------------------------------------------------------------------- |
+| **Host Interface**          | RS-232 (3-wire: TXD, RXD, GND)                                          |
+| **Serial Configuration**    | **9600 bps, 8 data bits, No parity, 1 stop bit (8N1)**, no flow control |
+| **Byte Order (tRPC / tHA)** | Little-Endian (`uint16 LE`, `uint32 LE`)                                |
+| **Protocol Version**        | `3` (`0x0003`)                                                          |
+| **Maximum Managed Devices** | `120` devices across 5 buses (1 Boiler bus + 4 Zone/Mixing buses)       |
+| **Setpoint / Scene Groups** | `12` groups (`1..12`)                                                   |
 
 ### Protocol Stack Architecture
 
@@ -70,21 +70,21 @@ flowchart LR
 
 Inside a `Frame Type = 0x06` packet, the payload begins with a 5-byte header followed by method-specific parameters:
 
-| Payload Offset | Size | Type | Field | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| `+0` | 1 byte | `uint8` | `ServiceID` | Operation / service type (`0x00`–`0x04`, see table below) |
-| `+1..+4` | 4 bytes | `uint32 LE` | `MethodID` | 32-bit Little-Endian Method ID (`0x00000000`, `0x00000107`–`0x000001A7`) |
-| `+5..+(4+N)` | $N$ bytes (`0..128`) | `uint8[N]` | `Data` | Method parameters (`0..128` bytes max; all multi-byte integers are Little-Endian) |
+| Payload Offset | Size                 | Type        | Field       | Description                                                                       |
+| :------------- | :------------------- | :---------- | :---------- | :-------------------------------------------------------------------------------- |
+| `+0`           | 1 byte               | `uint8`     | `ServiceID` | Operation / service type (`0x00`–`0x04`, see table below)                         |
+| `+1..+4`       | 4 bytes              | `uint32 LE` | `MethodID`  | 32-bit Little-Endian Method ID (`0x00000000`, `0x00000107`–`0x000001A7`)          |
+| `+5..+(4+N)`   | $N$ bytes (`0..128`) | `uint8[N]`  | `Data`      | Method parameters (`0..128` bytes max; all multi-byte integers are Little-Endian) |
 
 ### `ServiceID` Values (`Byte 0` of tRPC Payload)
 
-| `ServiceID` | Name | Direction | Description |
-| :--- | :--- | :--- | :--- |
-| **`0x00`** | `Update` | Host $\rightarrow$ Gateway | Writes a setting or triggers an action; gateway replies with `Response:Update` (`0x03`) |
-| **`0x01`** | `Request` | Host $\rightarrow$ Gateway | Queries current state/value; gateway replies with `Response:Request` (`0x04`) |
-| **`0x02`** | `Report` | Gateway $\rightarrow$ Host | Unsolicited state-change event sent when `ReportingState` (`0x010F`) is enabled (`1`), except `TakingAddress` (`0x015F`) which may be sent even when `ReportingState` is disabled (`0`) |
-| **`0x03`** | `Response:Update` | Gateway $\rightarrow$ Host | Confirmation response to an `Update` (`0x00`) request |
-| **`0x04`** | `Response:Request` | Gateway $\rightarrow$ Host | Data response to a `Request` (`0x01`) query |
+| `ServiceID` | Name               | Direction                  | Description                                                                                                                                                                             |
+| :---------- | :----------------- | :------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`0x00`**  | `Update`           | Host $\rightarrow$ Gateway | Writes a setting or triggers an action; gateway replies with `Response:Update` (`0x03`)                                                                                                 |
+| **`0x01`**  | `Request`          | Host $\rightarrow$ Gateway | Queries current state/value; gateway replies with `Response:Request` (`0x04`)                                                                                                           |
+| **`0x02`**  | `Report`           | Gateway $\rightarrow$ Host | Unsolicited state-change event sent when `ReportingState` (`0x010F`) is enabled (`1`), except `TakingAddress` (`0x015F`) which may be sent even when `ReportingState` is disabled (`0`) |
+| **`0x03`**  | `Response:Update`  | Gateway $\rightarrow$ Host | Confirmation response to an `Update` (`0x00`) request                                                                                                                                   |
+| **`0x04`**  | `Response:Request` | Gateway $\rightarrow$ Host | Data response to a `Request` (`0x01`) query                                                                                                                                             |
 
 ---
 
@@ -96,11 +96,11 @@ Every tN4/tN2 device on the gateway is addressed by a 4-digit decimal (`PBNN`) 1
 
 $$\text{address} = (1000 \times \text{Port}) + (100 \times \text{Bus}) + \text{Node}$$
 
-| Component | Extraction Formula | Valid Range | Meaning |
-| :--- | :--- | :--- | :--- |
-| **`Port` (`P`)** | `address // 1000` | `0..4` | Physical gateway port (`0` = Boiler port `b`, `1..4` = Zone/Mixing ports `1..4`) |
-| **`Bus` (`B`)** | `(address % 1000) // 100` | `0..7` | System-controller bus (`0` for standalone/zone port, or system-controller bus `0..7`) |
-| **`Node` (`NN`)** | `address % 100` | `1..24` | Device node (`01..24`), related to the 6-bit tN4 `NodeID` (`1..24`) by $\text{Node} = 25 - \text{NodeID}$ |
+| Component         | Extraction Formula        | Valid Range | Meaning                                                                                                   |
+| :---------------- | :------------------------ | :---------- | :-------------------------------------------------------------------------------------------------------- |
+| **`Port` (`P`)**  | `address // 1000`         | `0..4`      | Physical gateway port (`0` = Boiler port `b`, `1..4` = Zone/Mixing ports `1..4`)                          |
+| **`Bus` (`B`)**   | `(address % 1000) // 100` | `0..7`      | System-controller bus (`0` for standalone/zone port, or system-controller bus `0..7`)                     |
+| **`Node` (`NN`)** | `address % 100`           | `1..24`     | Device node (`01..24`), related to the 6-bit tN4 `NodeID` (`1..24`) by $\text{Node} = 25 - \text{NodeID}$ |
 
 - **Example**: Device node `01` on physical Port `1`, Bus `0` has `address = 1001` (`0x03E9`); on Port `1`, system-controller Bus `2`, Node `01` has `address = 1201` (`0x04B1`).
 - **Invalid / Not Applicable**: `0xFFFF` (`NA_16`).
@@ -125,16 +125,16 @@ The gateway uses two temperature formats depending on the method:
 
 Used in setpoint and fan percent methods (`0x013E`, `0x013F`, `0x0147`, `0x014F`, `0x0157`, `0x0177`):
 
-| Value | Name (`ThaSetback`) | Schedule Slot Mapping | Description |
-| :--- | :--- | :--- | :--- |
-| **`0x00`** | `WAKE_4` | Occupied / Day | 4-event schedule: Wake (Occupied 1) |
-| **`0x01`** | `UNOCC_4` | Unoccupied / Night | 4-event schedule: Leave (Unoccupied 1) |
-| **`0x02`** | `OCC_4` | Occupied / Day | 4-event schedule: Return (Occupied 2) |
-| **`0x03`** | `SLEEP_4` | Unoccupied / Night | 4-event schedule: Sleep (Unoccupied 2) |
-| **`0x04`** | `OCC_2` | Occupied / Day | 2-event schedule: Occupied (Day) |
-| **`0x05`** | `UNOCC_2` | Unoccupied / Night | 2-event schedule: Unoccupied (Night) |
-| **`0x06`** | `AWAY` | Away / Vacation | Away / Permanent Hold |
-| **`0x07`** | `CURRENT` | *(Device's active slot)* | Queries or updates whichever setback state is currently active on the device |
+| Value      | Name (`ThaSetback`) | Schedule Slot Mapping    | Description                                                                  |
+| :--------- | :------------------ | :----------------------- | :--------------------------------------------------------------------------- |
+| **`0x00`** | `WAKE_4`            | Occupied / Day           | 4-event schedule: Wake (Occupied 1)                                          |
+| **`0x01`** | `UNOCC_4`           | Unoccupied / Night       | 4-event schedule: Leave (Unoccupied 1)                                       |
+| **`0x02`** | `OCC_4`             | Occupied / Day           | 4-event schedule: Return (Occupied 2)                                        |
+| **`0x03`** | `SLEEP_4`           | Unoccupied / Night       | 4-event schedule: Sleep (Unoccupied 2)                                       |
+| **`0x04`** | `OCC_2`             | Occupied / Day           | 2-event schedule: Occupied (Day)                                             |
+| **`0x05`** | `UNOCC_2`           | Unoccupied / Night       | 2-event schedule: Unoccupied (Night)                                         |
+| **`0x06`** | `AWAY`              | Away / Vacation          | Away / Permanent Hold                                                        |
+| **`0x07`** | `CURRENT`           | _(Device's active slot)_ | Queries or updates whichever setback state is currently active on the device |
 
 > [!NOTE]
 > Setback states `0, 2, 4` share the **Occupied (Day)** setpoint storage slot, `1, 3, 5` share the **Unoccupied (Night)** slot, and `6` uses the **Away** slot. When **`SetbackEnable` (`0x016F`)** is `0` (Disabled), writing a setpoint updates all schedule slots simultaneously.
@@ -171,17 +171,17 @@ Reported by `ActiveDemand` (`0x012F`):
 
 Returned by `DeviceAttributes` (`0x011F`) to indicate which features and sensors are active on a device:
 
-| Bit | Mask | Field Name | Capability / Feature |
-| :--- | :--- | :--- | :--- |
-| **Bit 0** | `0x0001` | `ZoneHeating` | Supports 8-bit **Heat Setpoint** (`0x013F`). *(Note: Cleared on Floor-Only thermostats where Bit 2 is set.)* |
-| **Bit 1** | `0x0002` | `ZoneCooling` | Supports 8-bit **Cool Setpoint** (`0x0147`). |
-| **Bit 2** | `0x0004` | `SlabSetpoint` | **Floor-Only Sensor Mode**: Both `CurrentTemperature` (`0x0137`) and `CurrentFloorTemperature` (`0x0138`) report the floor sensor; supports `SlabSetpoint` (`0x014F`). |
-| **Bit 3** | `0x0008` | `FanPercent` | Supports **Fan Mode / Percent** (`0x0157`). |
-| **Bit 4** | `0x0010` | `RelativeHumidity` | Supports **Relative Humidity Sensor** (`0x0150`). |
-| **Bit 5** | `0x0020` | `HumiditySetMax` | Supports **Humidity Maximum Setpoint** (`0x0151`, Dehumidify). |
-| **Bit 6** | `0x0040` | `HumiditySetMin` | Supports **Humidity Minimum Setpoint** (`0x0152`, Humidify). |
-| **Bit 7** | `0x0080` | `SetpointDevice` | Supports **16-bit Setpoint (`0x013E`)** and **Mode Setting (`0x0127`)** (e.g., Setpoint Control 161). |
-| **Bit 8** | `0x0100` | `RoomAndSlab` | **Room + Floor Sensor Mode**: Thermostat has both an air sensor (`0x0137`) and a floor/slab sensor (`0x0138`) with `SlabSetpoint` (`0x014F`). |
+| Bit       | Mask     | Field Name         | Capability / Feature                                                                                                                                                   |
+| :-------- | :------- | :----------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bit 0** | `0x0001` | `ZoneHeating`      | Supports 8-bit **Heat Setpoint** (`0x013F`). _(Note: Cleared on Floor-Only thermostats where Bit 2 is set.)_                                                           |
+| **Bit 1** | `0x0002` | `ZoneCooling`      | Supports 8-bit **Cool Setpoint** (`0x0147`).                                                                                                                           |
+| **Bit 2** | `0x0004` | `SlabSetpoint`     | **Floor-Only Sensor Mode**: Both `CurrentTemperature` (`0x0137`) and `CurrentFloorTemperature` (`0x0138`) report the floor sensor; supports `SlabSetpoint` (`0x014F`). |
+| **Bit 3** | `0x0008` | `FanPercent`       | Supports **Fan Mode / Percent** (`0x0157`).                                                                                                                            |
+| **Bit 4** | `0x0010` | `RelativeHumidity` | Supports **Relative Humidity Sensor** (`0x0150`).                                                                                                                      |
+| **Bit 5** | `0x0020` | `HumiditySetMax`   | Supports **Humidity Maximum Setpoint** (`0x0151`, Dehumidify).                                                                                                         |
+| **Bit 6** | `0x0040` | `HumiditySetMin`   | Supports **Humidity Minimum Setpoint** (`0x0152`, Humidify).                                                                                                           |
+| **Bit 7** | `0x0080` | `SetpointDevice`   | Supports **16-bit Setpoint (`0x013E`)** and **Mode Setting (`0x0127`)** (e.g., Setpoint Control 161).                                                                  |
+| **Bit 8** | `0x0100` | `RoomAndSlab`      | **Room + Floor Sensor Mode**: Thermostat has both an air sensor (`0x0137`) and a floor/slab sensor (`0x0138`) with `SlabSetpoint` (`0x014F`).                          |
 
 > [!TIP]
 > **Floor Temperature & Slab Setpoint Availability**: A thermostat supports `CurrentFloorTemperature` (`0x0138`) and `SlabSetpoint` (`0x014F`) when **either** `SlabSetpoint` (Bit 2, `0x0004`) **or** `RoomAndSlab` (Bit 8, `0x0100`) is set (`(attributes & 0x0104) != 0`). Because device capabilities are discovered asynchronously over the 400 bps tN4 bus, the gateway may emit unsolicited `Report` (`0x02`) packets for `DeviceAttributes` (`0x011F`) after initial discovery.
@@ -192,36 +192,36 @@ Returned by `DeviceAttributes` (`0x011F`) to indicate which features and sensors
 
 The gateway implements **28 Method IDs**:
 
-| Method ID | Dec | Method Name | Services (`ServiceID`) | Request / Update `Data` (Host $\rightarrow$ GW) | Response / Report `Data` (GW $\rightarrow$ Host) |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`0x00000000`** | 0 | `NullMethod` | `0, 1` $\rightarrow$ `3, 4` | *Empty (0 bytes)* (or any unrecognized Method ID) | *Empty (0 bytes)* |
-| **`0x00000107`** | 263 | `NetworkError` | `0, 1, 2` | `Request (1)` or `Update (0)`: *0 bytes* | `uint16 LE error` (Low byte = error code; `0x0000` = No errors) |
-| **`0x0000010F`** | 271 | `ReportingState` | `0, 1, 2` | `Request (1)`: *0 bytes*<br/>`Update (0)`: `uint8 state` (`0`=Off, `1`=On) | `uint8 state` (`0` or `1`) |
-| **`0x00000117`** | 279 | `OutdoorTemperature` | `0, 1, 2` | `Request (1)`: *0 bytes*<br/>`Update (0)`: `uint16 LE temp` (`degH`, $< 3050$, or $\ge 3050$ to clear) | `uint16 LE temp` (`degH`, `0xFFFF` if unavailable) |
-| **`0x0000011F`** | 287 | `DeviceAttributes` | `0, 1, 2` | `uint16 LE address` (2 bytes) | `uint16 LE address` + `uint16 LE attributes` (4 bytes) |
-| **`0x00000127`** | 295 | `ModeSetting` | `0, 1, 2` | `Request (1)`: `uint16 LE address` (2 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 mode` (3 bytes) | `uint16 LE address` + `uint8 mode` (3 bytes; `0xFF` if N/A) |
-| **`0x0000012F`** | 303 | `ActiveDemand` | `0, 1, 2` | `uint16 LE address` (2 bytes) | `uint16 LE address` + `uint8 demand` (3 bytes: `0`=Idle, `1`=Heat, `3`=Cool) |
-| **`0x00000137`** | 311 | `CurrentTemperature` | `0, 1, 2` | `uint16 LE address` (2 bytes) | `uint16 LE address` + `uint16 LE temp` (4 bytes, `degH`) |
-| **`0x00000138`** | 312 | `CurrentFloorTemperature` | `0, 1, 2` | `uint16 LE address` (2 bytes) | `uint16 LE address` + `uint16 LE temp` (4 bytes, `degH`) |
-| **`0x0000013D`** | 317 | `SetpointGroupEnable` | `0, 1, 2` | `Request (1)`: `uint8 groupid` (`1..12`) + `uint8 unused`<br/>`Update (0)`: `uint8 groupid` (`1..12`) + `uint8 enable` (`0`/`1`) | `uint8 groupid` (`1..12`) + `uint8 enable` (`0`, `1`, or `0xFF`) |
-| **`0x0000013E`** | 318 | `SetpointDevice` | `0, 1, 2` | `Request (1)`: `uint16 LE address` + `uint8 setback` (3 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 setback` + `uint16 LE temp` (5 bytes) | `uint16 LE address` + `uint8 setback` + `uint16 LE temp` (5 bytes, `degH`) |
-| **`0x0000013F`** | 319 | `HeatSetpoint` | `0, 1, 2` | `Request (1)`: `uint16 LE address` + `uint8 setback` (3 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 setback` + `uint8 setpoint` (4 bytes) | `uint16 LE address` + `uint8 setback` + `uint8 setpoint` (4 bytes, `degE`) |
-| **`0x00000147`** | 327 | `CoolSetpoint` | `0, 1, 2` | `Request (1)`: `uint16 LE address` + `uint8 setback` (3 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 setback` + `uint8 setpoint` (4 bytes) | `uint16 LE address` + `uint8 setback` + `uint8 setpoint` (4 bytes, `degE`) |
-| **`0x0000014F`** | 335 | `SlabSetpoint` | `0, 1, 2` | `Request (1)`: `uint16 LE address` + `uint8 setback` (3 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 setback` + `uint8 setpoint` (4 bytes) | `uint16 LE address` + `uint8 setback` + `uint8 setpoint` (4 bytes, `degE`) |
-| **`0x00000150`** | 336 | `RelativeHumidity` | `1, 2` | `Request (1)`: `uint16 LE address` (2 bytes) | `uint16 LE address` + `uint8 percent` (3 bytes, `0..100%`) |
-| **`0x00000151`** | 337 | `HumiditySetMax` | `0, 1, 2` | `Request (1)`: `uint16 LE address` (2 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 percent` (3 bytes) | `uint16 LE address` + `uint8 percent` (3 bytes: `0` = Off/dehumidification disabled, or `20..80%`) |
-| **`0x00000152`** | 338 | `HumiditySetMin` | `0, 1, 2` | `Request (1)`: `uint16 LE address` (2 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 percent` (3 bytes) | `uint16 LE address` + `uint8 percent` (3 bytes: `0` = Off/humidification disabled, or `20..80%`) |
-| **`0x00000157`** | 343 | `FanPercent` | `0, 1, 2` | `Request (1)`: `uint16 LE address` + `uint8 setback` (3 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 setback` + `uint8 percent` (4 bytes) | `uint16 LE address` + `uint8 setback` + `uint8 percent` (4 bytes; see §6.4) |
-| **`0x0000015F`** | 351 | `TakingAddress` | `2` (`Report`) | *(Outbound event only when a device changes address on the bus; may be sent even when `ReportingState` is `0`)* | `uint16 LE old_address` + `uint16 LE new_address` (4 bytes) |
-| **`0x00000167`** | 359 | `DeviceInventory` | `0, 1` | `uint16 LE address` (`0x0000` = all devices, or specific `address`) | `uint16 LE address` (see §6.1 for enumeration & deletion semantics) |
-| **`0x0000016F`** | 367 | `SetbackEnable` | `0, 1` | `Request (1)`: *0 bytes*<br/>`Update (0)`: `uint8 enable` (`0`=Disabled, `1`=Enabled) | `uint8 enable` (`0` or `1`) |
-| **`0x00000177`** | 375 | `SetbackState` | `0, 1, 2` | `uint16 LE address` (2 bytes) | `uint16 LE address` + `uint8 setback` (3 bytes, `0..6`) |
-| **`0x0000017F`** | 383 | `SetbackEvents` | `0, 1, 2` | `uint16 LE address` (2 bytes) | `uint16 LE address` + `uint8 events` (3 bytes, `0..2`) |
-| **`0x00000187`** | 391 | `FirmwareRevision` | `1` | `Request (1)`: *0 bytes* | `uint16 LE revision` (e.g., `1196` = `0x04AC` for J1196J) |
-| **`0x0000018F`** | 399 | `ProtocolVersion` | `1` | `Request (1)`: *0 bytes* | `uint16 LE version` (`0x0003` = Version 3) |
-| **`0x00000197`** | 407 | `DeviceType` | `1` | `Request (1)`: `uint16 LE address` (2 bytes) | `uint16 LE address` + `uint32 LE type` (6 bytes, model type code) |
-| **`0x0000019F`** | 415 | `DeviceVersion` | `1` | `Request (1)`: `uint16 LE address` (2 bytes) | `uint16 LE address` + `uint32 LE j_number` (6 bytes, `model * 100 + rev`) |
-| **`0x000001A7`** | 423 | `DateTime` | `0` (`Update`) | `uint16 LE year` (`2000..2255`), `uint8 month` (`1..12`), `uint8 day` (`1..31`), `uint8 weekday` (`1..7`), `uint8 hour` (`0..23`), `uint8 minute` (`0..59`) (7 bytes) | Echoes the 7-byte payload on success, or 7 bytes of `0xFF` if validation/bus fails |
+| Method ID        | Dec | Method Name               | Services (`ServiceID`)      | Request / Update `Data` (Host $\rightarrow$ GW)                                                                                                                       | Response / Report `Data` (GW $\rightarrow$ Host)                                                   |
+| :--------------- | :-- | :------------------------ | :-------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- |
+| **`0x00000000`** | 0   | `NullMethod`              | `0, 1` $\rightarrow$ `3, 4` | _Empty (0 bytes)_ (or any unrecognized Method ID)                                                                                                                     | _Empty (0 bytes)_                                                                                  |
+| **`0x00000107`** | 263 | `NetworkError`            | `0, 1, 2`                   | `Request (1)` or `Update (0)`: _0 bytes_                                                                                                                              | `uint16 LE error` (Low byte = error code; `0x0000` = No errors)                                    |
+| **`0x0000010F`** | 271 | `ReportingState`          | `0, 1, 2`                   | `Request (1)`: _0 bytes_<br/>`Update (0)`: `uint8 state` (`0`=Off, `1`=On)                                                                                            | `uint8 state` (`0` or `1`)                                                                         |
+| **`0x00000117`** | 279 | `OutdoorTemperature`      | `0, 1, 2`                   | `Request (1)`: _0 bytes_<br/>`Update (0)`: `uint16 LE temp` (`degH`, $< 3050$, or $\ge 3050$ to clear)                                                                | `uint16 LE temp` (`degH`, `0xFFFF` if unavailable)                                                 |
+| **`0x0000011F`** | 287 | `DeviceAttributes`        | `0, 1, 2`                   | `uint16 LE address` (2 bytes)                                                                                                                                         | `uint16 LE address` + `uint16 LE attributes` (4 bytes)                                             |
+| **`0x00000127`** | 295 | `ModeSetting`             | `0, 1, 2`                   | `Request (1)`: `uint16 LE address` (2 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 mode` (3 bytes)                                                           | `uint16 LE address` + `uint8 mode` (3 bytes; `0xFF` if N/A)                                        |
+| **`0x0000012F`** | 303 | `ActiveDemand`            | `0, 1, 2`                   | `uint16 LE address` (2 bytes)                                                                                                                                         | `uint16 LE address` + `uint8 demand` (3 bytes: `0`=Idle, `1`=Heat, `3`=Cool)                       |
+| **`0x00000137`** | 311 | `CurrentTemperature`      | `0, 1, 2`                   | `uint16 LE address` (2 bytes)                                                                                                                                         | `uint16 LE address` + `uint16 LE temp` (4 bytes, `degH`)                                           |
+| **`0x00000138`** | 312 | `CurrentFloorTemperature` | `0, 1, 2`                   | `uint16 LE address` (2 bytes)                                                                                                                                         | `uint16 LE address` + `uint16 LE temp` (4 bytes, `degH`)                                           |
+| **`0x0000013D`** | 317 | `SetpointGroupEnable`     | `0, 1, 2`                   | `Request (1)`: `uint8 groupid` (`1..12`) + `uint8 unused`<br/>`Update (0)`: `uint8 groupid` (`1..12`) + `uint8 enable` (`0`/`1`)                                      | `uint8 groupid` (`1..12`) + `uint8 enable` (`0`, `1`, or `0xFF`)                                   |
+| **`0x0000013E`** | 318 | `SetpointDevice`          | `0, 1, 2`                   | `Request (1)`: `uint16 LE address` + `uint8 setback` (3 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 setback` + `uint16 LE temp` (5 bytes)                   | `uint16 LE address` + `uint8 setback` + `uint16 LE temp` (5 bytes, `degH`)                         |
+| **`0x0000013F`** | 319 | `HeatSetpoint`            | `0, 1, 2`                   | `Request (1)`: `uint16 LE address` + `uint8 setback` (3 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 setback` + `uint8 setpoint` (4 bytes)                   | `uint16 LE address` + `uint8 setback` + `uint8 setpoint` (4 bytes, `degE`)                         |
+| **`0x00000147`** | 327 | `CoolSetpoint`            | `0, 1, 2`                   | `Request (1)`: `uint16 LE address` + `uint8 setback` (3 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 setback` + `uint8 setpoint` (4 bytes)                   | `uint16 LE address` + `uint8 setback` + `uint8 setpoint` (4 bytes, `degE`)                         |
+| **`0x0000014F`** | 335 | `SlabSetpoint`            | `0, 1, 2`                   | `Request (1)`: `uint16 LE address` + `uint8 setback` (3 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 setback` + `uint8 setpoint` (4 bytes)                   | `uint16 LE address` + `uint8 setback` + `uint8 setpoint` (4 bytes, `degE`)                         |
+| **`0x00000150`** | 336 | `RelativeHumidity`        | `1, 2`                      | `Request (1)`: `uint16 LE address` (2 bytes)                                                                                                                          | `uint16 LE address` + `uint8 percent` (3 bytes, `0..100%`)                                         |
+| **`0x00000151`** | 337 | `HumiditySetMax`          | `0, 1, 2`                   | `Request (1)`: `uint16 LE address` (2 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 percent` (3 bytes)                                                        | `uint16 LE address` + `uint8 percent` (3 bytes: `0` = Off/dehumidification disabled, or `20..80%`) |
+| **`0x00000152`** | 338 | `HumiditySetMin`          | `0, 1, 2`                   | `Request (1)`: `uint16 LE address` (2 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 percent` (3 bytes)                                                        | `uint16 LE address` + `uint8 percent` (3 bytes: `0` = Off/humidification disabled, or `20..80%`)   |
+| **`0x00000157`** | 343 | `FanPercent`              | `0, 1, 2`                   | `Request (1)`: `uint16 LE address` + `uint8 setback` (3 bytes)<br/>`Update (0)`: `uint16 LE address` + `uint8 setback` + `uint8 percent` (4 bytes)                    | `uint16 LE address` + `uint8 setback` + `uint8 percent` (4 bytes; see §6.4)                        |
+| **`0x0000015F`** | 351 | `TakingAddress`           | `2` (`Report`)              | _(Outbound event only when a device changes address on the bus; may be sent even when `ReportingState` is `0`)_                                                       | `uint16 LE old_address` + `uint16 LE new_address` (4 bytes)                                        |
+| **`0x00000167`** | 359 | `DeviceInventory`         | `0, 1`                      | `uint16 LE address` (`0x0000` = all devices, or specific `address`)                                                                                                   | `uint16 LE address` (see §6.1 for enumeration & deletion semantics)                                |
+| **`0x0000016F`** | 367 | `SetbackEnable`           | `0, 1`                      | `Request (1)`: _0 bytes_<br/>`Update (0)`: `uint8 enable` (`0`=Disabled, `1`=Enabled)                                                                                 | `uint8 enable` (`0` or `1`)                                                                        |
+| **`0x00000177`** | 375 | `SetbackState`            | `0, 1, 2`                   | `uint16 LE address` (2 bytes)                                                                                                                                         | `uint16 LE address` + `uint8 setback` (3 bytes, `0..6`)                                            |
+| **`0x0000017F`** | 383 | `SetbackEvents`           | `0, 1, 2`                   | `uint16 LE address` (2 bytes)                                                                                                                                         | `uint16 LE address` + `uint8 events` (3 bytes, `0..2`)                                             |
+| **`0x00000187`** | 391 | `FirmwareRevision`        | `1`                         | `Request (1)`: _0 bytes_                                                                                                                                              | `uint16 LE revision` (e.g., `1196` = `0x04AC` for J1196J)                                          |
+| **`0x0000018F`** | 399 | `ProtocolVersion`         | `1`                         | `Request (1)`: _0 bytes_                                                                                                                                              | `uint16 LE version` (`0x0003` = Version 3)                                                         |
+| **`0x00000197`** | 407 | `DeviceType`              | `1`                         | `Request (1)`: `uint16 LE address` (2 bytes)                                                                                                                          | `uint16 LE address` + `uint32 LE type` (6 bytes, model type code)                                  |
+| **`0x0000019F`** | 415 | `DeviceVersion`           | `1`                         | `Request (1)`: `uint16 LE address` (2 bytes)                                                                                                                          | `uint16 LE address` + `uint32 LE j_number` (6 bytes, `model * 100 + rev`)                          |
+| **`0x000001A7`** | 423 | `DateTime`                | `0` (`Update`)              | `uint16 LE year` (`2000..2255`), `uint8 month` (`1..12`), `uint8 day` (`1..31`), `uint8 weekday` (`1..7`), `uint8 hour` (`0..23`), `uint8 minute` (`0..59`) (7 bytes) | Echoes the 7-byte payload on success, or 7 bytes of `0xFF` if validation/bus fails                 |
 
 ---
 
@@ -338,18 +338,18 @@ flowchart LR
     ACK --> EOF["EOF + IFS<br/>(1 + 7 + 3 recessive bits)"]
 ```
 
-| Phase / State | Bus Operation |
-| :--- | :--- |
-| **1. Pre-Sync** | Waits for 6 consecutive recessive (`1`) bits before entering Idle detection. |
-| **2. Idle / Bus Free** | Waits for 8 consecutive recessive (`1`) bits, or transitions immediately to SOF on a falling (dominant `0`) edge. |
-| **3. Start of Frame (SOF)** | Single dominant (`0`) bit. Initializes the bit-stuffing shift register (`0x01`) and CRC generator (`0x4599`). |
-| **4. Header + Payload** | Shifts `4 + Length` bytes MSB-first with 5-bit opposite-polarity bit-stuffing and non-destructive CSMA/CD bit arbitration (if a transmitter sends recessive `1` but samples dominant `0`, it drops out of TX mode and continues receiving the winning frame). |
-| **5. 15-Bit CRC** | Shifts bits `14..0` of the 15-bit CRC MSB-first with 5-bit stuffing and verifies CRC match. |
-| **6. CRC Delimiter** | 1 recessive bit (`1`); a dominant bit flags a form error. |
-| **7. ACK Slot** | Receivers pull the bus dominant (`0`) for 1 bit time to acknowledge a valid CRC; the transmitter verifies that `rx_bit == 0`. |
-| **8. EOF Delimiter** | 1 recessive bit (`1`); a dominant bit flags a form error. |
-| **9. End of Frame (EOF)** | 7 consecutive recessive bits (`1`); upon completion, the received packet is queued to the application layer. |
-| **10. Intermission (IFS)** | 3 recessive bits (`1`) before the next frame transmission may begin. |
+| Phase / State               | Bus Operation                                                                                                                                                                                                                                                 |
+| :-------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **1. Pre-Sync**             | Waits for 6 consecutive recessive (`1`) bits before entering Idle detection.                                                                                                                                                                                  |
+| **2. Idle / Bus Free**      | Waits for 8 consecutive recessive (`1`) bits, or transitions immediately to SOF on a falling (dominant `0`) edge.                                                                                                                                             |
+| **3. Start of Frame (SOF)** | Single dominant (`0`) bit. Initializes the bit-stuffing shift register (`0x01`) and CRC generator (`0x4599`).                                                                                                                                                 |
+| **4. Header + Payload**     | Shifts `4 + Length` bytes MSB-first with 5-bit opposite-polarity bit-stuffing and non-destructive CSMA/CD bit arbitration (if a transmitter sends recessive `1` but samples dominant `0`, it drops out of TX mode and continues receiving the winning frame). |
+| **5. 15-Bit CRC**           | Shifts bits `14..0` of the 15-bit CRC MSB-first with 5-bit stuffing and verifies CRC match.                                                                                                                                                                   |
+| **6. CRC Delimiter**        | 1 recessive bit (`1`); a dominant bit flags a form error.                                                                                                                                                                                                     |
+| **7. ACK Slot**             | Receivers pull the bus dominant (`0`) for 1 bit time to acknowledge a valid CRC; the transmitter verifies that `rx_bit == 0`.                                                                                                                                 |
+| **8. EOF Delimiter**        | 1 recessive bit (`1`); a dominant bit flags a form error.                                                                                                                                                                                                     |
+| **9. End of Frame (EOF)**   | 7 consecutive recessive bits (`1`); upon completion, the received packet is queued to the application layer.                                                                                                                                                  |
+| **10. Intermission (IFS)**  | 3 recessive bits (`1`) before the next frame transmission may begin.                                                                                                                                                                                          |
 
 ### 8.3. Bit-Stuffing & 15-Bit CRC-15 (`0x4599`)
 
@@ -387,13 +387,13 @@ Every tN4 frame starts with a **4-byte Big-Endian header** (`bytes[0..3]`) follo
       +-----+----------------------+--------------+-----------+------------+
 ```
 
-| Bits | Mask | Width | Field | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| **31..30** | `0xC0000000` | 2 bits | `Priority` | Frame arbitration priority (`0..3`; gateway transmits `1`) |
-| **29..20** | `0x3FF00000` | 10 bits | `PacketID` | 10-bit tN4 Packet Type ID (`0x000`–`0x3FF`) |
-| **19..12** | `0x000FF000` | 8 bits | `Subnet` | Bus subnet identifier (`Subnet & 0x07` selects subnet `0..7`) |
-| **11..6** | `0x00000FC0` | 6 bits | `NodeID` | Source node ID (`1..24` $\rightarrow$ Device `25 - NodeID`; `0x1F` = Gateway/Master) |
-| **5..0** | `0x0000003F` | 6 bits | `Length` | Payload byte count (`0..63`; total bytes before CRC = `4 + Length`) |
+| Bits       | Mask         | Width   | Field      | Description                                                                          |
+| :--------- | :----------- | :------ | :--------- | :----------------------------------------------------------------------------------- |
+| **31..30** | `0xC0000000` | 2 bits  | `Priority` | Frame arbitration priority (`0..3`; gateway transmits `1`)                           |
+| **29..20** | `0x3FF00000` | 10 bits | `PacketID` | 10-bit tN4 Packet Type ID (`0x000`–`0x3FF`)                                          |
+| **19..12** | `0x000FF000` | 8 bits  | `Subnet`   | Bus subnet identifier (`Subnet & 0x07` selects subnet `0..7`)                        |
+| **11..6**  | `0x00000FC0` | 6 bits  | `NodeID`   | Source node ID (`1..24` $\rightarrow$ Device `25 - NodeID`; `0x1F` = Gateway/Master) |
+| **5..0**   | `0x0000003F` | 6 bits  | `Length`   | Payload byte count (`0..63`; total bytes before CRC = `4 + Length`)                  |
 
 ---
 
@@ -401,29 +401,29 @@ Every tN4 frame starts with a **4-byte Big-Endian header** (`bytes[0..3]`) follo
 
 The gateway handles **21 tN4 Packet IDs**:
 
-| 10-Bit `PacketID` | Dec | Direction | Len | Name & Payload Layout (`bytes[4..]`) |
-| :--- | :--- | :--- | :--- | :--- |
-| **`0x020F`** | 527 | Dev $\rightarrow$ GW | 2 | **Scene / Setpoint Group Status Report**: `B0` = Group (`1..12`), `B1[4]` = Active (`0`/`1`). Starts 60s group timer and emits tHA `0x013D`. |
-| **`0x021F`** | 543 | GW $\rightarrow$ Bus | 2 | **Scene / Setpoint Group Command Broadcast**: `B0` = Group (`1..12`), `B1` = State (`0`=Off, `1`=On). Triggered by tHA `0x013D`. |
-| **`0x022F`** | 559 | Dev $\rightarrow$ GW | 6 | **16-Bit Setpoint Control Status**: `B0[3:1]` = Setback (`0..6`), `B1[5:4]` = `1`, `B1[3]` = Mode (`0`=Heat `1`, `1`=Cool `3`), `B1[2]` = Demand Active, `B2..3` = `uint16 LE` Setpoint (`degH`), `B4..5` = `uint16 LE` Current Temp (`degH`). Sets `SetpointDevice` (Bit 7) and polls property `0x0026`. |
-| **`0x025F`** | 607 | Dev $\rightarrow$ GW | var | **Fan Status Broadcast**: Sets `FanPercent` capability (Bit 3), polls property `0x0009` if needed, and emits tHA `0x0157`. |
-| **`0x026F`** | 623 | Dev $\rightarrow$ GW | 4 | **Slab / Floor Sensor Broadcast**: `B0` = Sensor Mode (`0..1` active), `B1` = `uint8` Slab Setpoint (`degE`), `B2..3` = `uint16 LE` Slab Temp (`degH`). Polls property `0x000D` to determine `SlabSetpoint` (Bit 2, Floor-Only) vs. `RoomAndSlab` (Bit 8, Room+Floor). |
-| **`0x02D7`** | 727 | GW $\rightarrow$ Dev | 7 | **Property Read Request**: `B0..1` = `uint16 LE PropID`, `B2` = Subnet, `B3..6` = `uint32 LE` Node Bitmask (`1 << (DeviceNumber - 1)`). |
-| **`0x02DF`** | 735 | GW $\rightarrow$ Dev | 7..12 | **Property Write Request**: `B0` = Subnet, `B1` = `DeviceNumber` (`1..24`), `B2..3` = `uint16 LE PropID`, `B4..N` = Property Value (`3..8` bytes). |
-| **`0x02E7`** | 743 | Dev $\rightarrow$ GW | 3..11 | **Property Read/Write Response**: `B0..1` = `uint16 LE PropID`, `B2` = Field Mask/Flags, `B3..N` = Property Value. |
-| **`0x02F7`** | 759 | Dev $\rightarrow$ GW | $\ge 1$ | **Schedule Group Status Broadcast**: `B0[7:6]` = Schedule Events (`0..2`). Emits tHA `0x0177` & `0x017F`. |
-| **`0x031F`** | 799 | GW $\rightarrow$ Bus | 5 | **Real-Time Clock Broadcast**: `B0` = Min (`0..59`), `B1` = `(Hour << 3) \| Weekday`, `B2` = `Month - 1`, `B3` = `Day - 1`, `B4` = `(Year + 0x30) & 0xFF`. Triggered by tHA `0x01A7`. |
-| **`0x0323`** | 803 | Dev $\rightarrow$ GW | $\ge 3$ | **Relative Humidity Broadcast**: `B2` = Current RH% (`0..100`). Sets `RelativeHumidity` capability (Bit 4), polls property `0x00A3`, and emits tHA `0x0150`. |
-| **`0x0327`** | 807 | Dev $\rightarrow$ GW | 0 | **Outdoor Temperature Query**: Triggers an immediate `0x032F` outdoor temperature broadcast by the gateway. |
-| **`0x032F`** | 815 | Both | 4 | **Outdoor Temperature Broadcast**: `B0..1` = `uint16 LE` Outdoor Temp (`degH`), `B2..3` = `uint16 LE` Outdoor Temp copy. |
-| **`0x036F`** | 879 | Dev $\rightarrow$ GW | 5 | **Single-Stage Thermostat Status**: `B0[4:0]` = Group, `B0[5]` = Mode (`0`=Heat/Bit 0, `1`=Cool/Bit 1), `B1[0]` = Enable, `B1[1]` = Demand, `B1[4:2]` = Setback (`0..6`), `B1[7:6]` = Override flags, `B2` = `uint8` Setpoint (`degE`), `B3..4` = `uint16 LE` Room Temp (`degH`). |
-| **`0x0377`** | 887 | Dev $\rightarrow$ GW | 8 | **Heat/Cool Thermostat Status**: `B0[4:0]` = Group, `B0[6:5]` = Master Mode, `B2` = Heat Status (`B2[0]`=Enable, `B2[1]`=Demand, `B2[4:2]`=Setback), `B3` = `uint8` Heat Setpoint (`degE`), `B4..5` = `uint16 LE` Room Temp (`degH`), `B6` = Cool Status (`B6[0]`=Enable, `B6[1]`=Demand), `B7` = `uint8` Cool Setpoint (`degE`). Sets `ZoneHeating` (Bit 0) and `ZoneCooling` (Bit 1). |
-| **`0x037F`** | 895 | Dev $\rightarrow$ GW | var | **Bus Quiet / Hold-Off**: Pauses gateway background property polling (`0x02D7`) for 120 seconds. |
-| **`0x03D7`** | 983 | Dev $\rightarrow$ GW | 2 | **System / Network Error Broadcast**: `B0..1` = `uint16 LE` Error Code. Emits tHA `0x0107`. |
-| **`0x03DF`** | 991 | Both | 0 | **Master Discovery Ping**: Sent on each bus during startup; receiving `0x03DF` marks a bus master present on that bus. |
-| **`0x03E7`** | 999 | Dev $\rightarrow$ GW | 2 | **Device Re-addressed**: `B0` = Old Subnet, `B1` = Old Node ID (`& 0x1F`). Updates device address and emits tHA `0x015F` (`TakingAddress`). |
-| **`0x03F7`** | 1015 | GW $\rightarrow$ Bus | 0 | **Bus Init / Sync Broadcast**: Broadcast when activating a bus. |
-| **`0x03FF`** | 1023 | Dev $\rightarrow$ GW | 0 | **Subnet Heartbeat**: Updates the active subnet identifier for the receiving bus from the packet header. |
+| 10-Bit `PacketID` | Dec  | Direction            | Len     | Name & Payload Layout (`bytes[4..]`)                                                                                                                                                                                                                                                                                                                                                    |
+| :---------------- | :--- | :------------------- | :------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`0x020F`**      | 527  | Dev $\rightarrow$ GW | 2       | **Scene / Setpoint Group Status Report**: `B0` = Group (`1..12`), `B1[4]` = Active (`0`/`1`). Starts 60s group timer and emits tHA `0x013D`.                                                                                                                                                                                                                                            |
+| **`0x021F`**      | 543  | GW $\rightarrow$ Bus | 2       | **Scene / Setpoint Group Command Broadcast**: `B0` = Group (`1..12`), `B1` = State (`0`=Off, `1`=On). Triggered by tHA `0x013D`.                                                                                                                                                                                                                                                        |
+| **`0x022F`**      | 559  | Dev $\rightarrow$ GW | 6       | **16-Bit Setpoint Control Status**: `B0[3:1]` = Setback (`0..6`), `B1[5:4]` = `1`, `B1[3]` = Mode (`0`=Heat `1`, `1`=Cool `3`), `B1[2]` = Demand Active, `B2..3` = `uint16 LE` Setpoint (`degH`), `B4..5` = `uint16 LE` Current Temp (`degH`). Sets `SetpointDevice` (Bit 7) and polls property `0x0026`.                                                                               |
+| **`0x025F`**      | 607  | Dev $\rightarrow$ GW | var     | **Fan Status Broadcast**: Sets `FanPercent` capability (Bit 3), polls property `0x0009` if needed, and emits tHA `0x0157`.                                                                                                                                                                                                                                                              |
+| **`0x026F`**      | 623  | Dev $\rightarrow$ GW | 4       | **Slab / Floor Sensor Broadcast**: `B0` = Sensor Mode (`0..1` active), `B1` = `uint8` Slab Setpoint (`degE`), `B2..3` = `uint16 LE` Slab Temp (`degH`). Polls property `0x000D` to determine `SlabSetpoint` (Bit 2, Floor-Only) vs. `RoomAndSlab` (Bit 8, Room+Floor).                                                                                                                  |
+| **`0x02D7`**      | 727  | GW $\rightarrow$ Dev | 7       | **Property Read Request**: `B0..1` = `uint16 LE PropID`, `B2` = Subnet, `B3..6` = `uint32 LE` Node Bitmask (`1 << (DeviceNumber - 1)`).                                                                                                                                                                                                                                                 |
+| **`0x02DF`**      | 735  | GW $\rightarrow$ Dev | 7..12   | **Property Write Request**: `B0` = Subnet, `B1` = `DeviceNumber` (`1..24`), `B2..3` = `uint16 LE PropID`, `B4..N` = Property Value (`3..8` bytes).                                                                                                                                                                                                                                      |
+| **`0x02E7`**      | 743  | Dev $\rightarrow$ GW | 3..11   | **Property Read/Write Response**: `B0..1` = `uint16 LE PropID`, `B2` = Field Mask/Flags, `B3..N` = Property Value.                                                                                                                                                                                                                                                                      |
+| **`0x02F7`**      | 759  | Dev $\rightarrow$ GW | $\ge 1$ | **Schedule Group Status Broadcast**: `B0[7:6]` = Schedule Events (`0..2`). Emits tHA `0x0177` & `0x017F`.                                                                                                                                                                                                                                                                               |
+| **`0x031F`**      | 799  | GW $\rightarrow$ Bus | 5       | **Real-Time Clock Broadcast**: `B0` = Min (`0..59`), `B1` = `(Hour << 3) \| Weekday`, `B2` = `Month - 1`, `B3` = `Day - 1`, `B4` = `(Year + 0x30) & 0xFF`. Triggered by tHA `0x01A7`.                                                                                                                                                                                                   |
+| **`0x0323`**      | 803  | Dev $\rightarrow$ GW | $\ge 3$ | **Relative Humidity Broadcast**: `B2` = Current RH% (`0..100`). Sets `RelativeHumidity` capability (Bit 4), polls property `0x00A3`, and emits tHA `0x0150`.                                                                                                                                                                                                                            |
+| **`0x0327`**      | 807  | Dev $\rightarrow$ GW | 0       | **Outdoor Temperature Query**: Triggers an immediate `0x032F` outdoor temperature broadcast by the gateway.                                                                                                                                                                                                                                                                             |
+| **`0x032F`**      | 815  | Both                 | 4       | **Outdoor Temperature Broadcast**: `B0..1` = `uint16 LE` Outdoor Temp (`degH`), `B2..3` = `uint16 LE` Outdoor Temp copy.                                                                                                                                                                                                                                                                |
+| **`0x036F`**      | 879  | Dev $\rightarrow$ GW | 5       | **Single-Stage Thermostat Status**: `B0[4:0]` = Group, `B0[5]` = Mode (`0`=Heat/Bit 0, `1`=Cool/Bit 1), `B1[0]` = Enable, `B1[1]` = Demand, `B1[4:2]` = Setback (`0..6`), `B1[7:6]` = Override flags, `B2` = `uint8` Setpoint (`degE`), `B3..4` = `uint16 LE` Room Temp (`degH`).                                                                                                       |
+| **`0x0377`**      | 887  | Dev $\rightarrow$ GW | 8       | **Heat/Cool Thermostat Status**: `B0[4:0]` = Group, `B0[6:5]` = Master Mode, `B2` = Heat Status (`B2[0]`=Enable, `B2[1]`=Demand, `B2[4:2]`=Setback), `B3` = `uint8` Heat Setpoint (`degE`), `B4..5` = `uint16 LE` Room Temp (`degH`), `B6` = Cool Status (`B6[0]`=Enable, `B6[1]`=Demand), `B7` = `uint8` Cool Setpoint (`degE`). Sets `ZoneHeating` (Bit 0) and `ZoneCooling` (Bit 1). |
+| **`0x037F`**      | 895  | Dev $\rightarrow$ GW | var     | **Bus Quiet / Hold-Off**: Pauses gateway background property polling (`0x02D7`) for 120 seconds.                                                                                                                                                                                                                                                                                        |
+| **`0x03D7`**      | 983  | Dev $\rightarrow$ GW | 2       | **System / Network Error Broadcast**: `B0..1` = `uint16 LE` Error Code. Emits tHA `0x0107`.                                                                                                                                                                                                                                                                                             |
+| **`0x03DF`**      | 991  | Both                 | 0       | **Master Discovery Ping**: Sent on each bus during startup; receiving `0x03DF` marks a bus master present on that bus.                                                                                                                                                                                                                                                                  |
+| **`0x03E7`**      | 999  | Dev $\rightarrow$ GW | 2       | **Device Re-addressed**: `B0` = Old Subnet, `B1` = Old Node ID (`& 0x1F`). Updates device address and emits tHA `0x015F` (`TakingAddress`).                                                                                                                                                                                                                                             |
+| **`0x03F7`**      | 1015 | GW $\rightarrow$ Bus | 0       | **Bus Init / Sync Broadcast**: Broadcast when activating a bus.                                                                                                                                                                                                                                                                                                                         |
+| **`0x03FF`**      | 1023 | Dev $\rightarrow$ GW | 0       | **Subnet Heartbeat**: Updates the active subnet identifier for the receiving bus from the packet header.                                                                                                                                                                                                                                                                                |
 
 ---
 
@@ -431,21 +431,21 @@ The gateway handles **21 tN4 Packet IDs**:
 
 When the gateway reads (`0x02D7`), writes (`0x02DF`), or receives a property response (`0x02E7`), `PropID` (`uint16 LE`) identifies the device register being accessed:
 
-| `PropID` | Dec | Access | Value Size | Associated tHA Method | Description & Payload Format |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`0x0000`** | 0 | Read | 6 bytes | `0x0197`, `0x019F` | **Device Identity**: `B3..5` (24-bit LE) = `DeviceType` (`0x0197`); `((B6 \| (B7<<8)) * 100) + B8` = `DeviceVersion` (`0x019F`). |
-| **`0x0003`** | 3 | R/W | 3 bytes | `0x0127` | **Active Mode**: `B3` = Mode (`0`=Off, `1`=Heat, `2`=Auto, `3`=Cool, `4`=Vent, `6`=Emergency), `B4..5` = auxiliary mode bytes. |
-| **`0x0005`** | 5 | R/W | 5 bytes | `0x013F` | **Heat Setpoints (`degE`)**: 5 bytes `[Day1, Night1, Day2, Night2, Away]` in half-degrees Celsius. |
-| **`0x0006`** | 6 | R/W | 5 bytes | `0x0147` | **Cool Setpoints (`degE`)**: 5 bytes `[Day1, Night1, Day2, Night2, Away]` in half-degrees Celsius. |
-| **`0x0007`** | 7 | R/W | 6 bytes | `0x014F` | **Slab / Floor Setpoints (`degE`)**: 6 bytes `[Day1, Night1, Day2, Night2, Away, Extra]` in half-degrees Celsius. |
-| **`0x0009`** | 9 | R/W | 5 bytes | `0x0157` | **Fan Schedule**: 5 bytes `[Day1, Night1, Day2, Night2, Away]` (`0`=Auto/0%, `1`=On/100%, or `0..10` for 10% steps). |
-| **`0x000D`** | 13 | R/W | 5 bytes | `0x011F` | **Sensor Configuration**: 5 sensor input assignment bytes (`0`=None, `2`=Floor Sensor). Four `0`s and one `2` sets `SlabSetpoint` (Bit 2, Floor-Only and clears Bits 0/1); one or more `2`s alongside air sensors sets `RoomAndSlab` (Bit 8, Room+Floor). |
-| **`0x0026`** | 38 | Read | 1 byte | `0x013E` | **Active 16-Bit Setpoint Bank Selector**: `B3` (`0..5`) selects which setpoint property (`0,3`$\rightarrow$`0x0028`, `1`$\rightarrow$`0x002A`, `2`$\rightarrow$`0x002C`, `4`$\rightarrow$`0x002E`, `5`$\rightarrow$`0x0030`) holds the device's 16-bit setpoints. |
-| **`0x0028`** | 40 | R/W | 8 bytes | `0x013E` | **16-Bit Setpoint Bank 0**: Three `uint16 LE` setpoints (`[Day, Night, Away]` at `+0, +2, +4`, `degH`) + 2 reserved bytes. |
-| **`0x002A`** | 42 | R/W | 8 bytes | `0x013E` | **16-Bit Setpoint Bank 1**: Same 8-byte layout as `0x0028` (when selected by `PropID 0x0026 == 1`). |
-| **`0x002C`** | 44 | R/W | 8 bytes | `0x013E` | **16-Bit Setpoint Bank 2**: Same 8-byte layout as `0x0028` (when selected by `PropID 0x0026 == 2`). |
-| **`0x002E`** | 46 | R/W | 8 bytes | `0x013E` | **16-Bit Setpoint Bank 4**: Same 8-byte layout as `0x0028` (when selected by `PropID 0x0026 == 4`). |
-| **`0x0030`** | 48 | R/W | 8 bytes | `0x013E` | **16-Bit Setpoint Bank 5**: Same 8-byte layout as `0x0028` (when selected by `PropID 0x0026 == 5`). |
-| **`0x00A3`** | 163 | Read | 2 bytes | `0x011F` | **Humidity Capability Flags**: `B3 != 0` enables `HumiditySetMax` (`Bit 5`, polls `0x00A4`); `B4 != 0` enables `HumiditySetMin` (`Bit 6`, polls `0x00A5`). |
-| **`0x00A4`** | 164 | R/W | 5 bytes | `0x0151` | **Humidity Maximum Setpoint (Dehumidify)**: `B3` = Max RH% (`0..100%`) + 4 configuration bytes. |
-| **`0x00A5`** | 165 | R/W | 5 bytes | `0x0152` | **Humidity Minimum Setpoint (Humidify)**: `B3` = Min RH% (`0..100%`) + 4 configuration bytes. |
+| `PropID`     | Dec | Access | Value Size | Associated tHA Method | Description & Payload Format                                                                                                                                                                                                                                      |
+| :----------- | :-- | :----- | :--------- | :-------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`0x0000`** | 0   | Read   | 6 bytes    | `0x0197`, `0x019F`    | **Device Identity**: `B3..5` (24-bit LE) = `DeviceType` (`0x0197`); `((B6 \| (B7<<8)) * 100) + B8` = `DeviceVersion` (`0x019F`).                                                                                                                                  |
+| **`0x0003`** | 3   | R/W    | 3 bytes    | `0x0127`              | **Active Mode**: `B3` = Mode (`0`=Off, `1`=Heat, `2`=Auto, `3`=Cool, `4`=Vent, `6`=Emergency), `B4..5` = auxiliary mode bytes.                                                                                                                                    |
+| **`0x0005`** | 5   | R/W    | 5 bytes    | `0x013F`              | **Heat Setpoints (`degE`)**: 5 bytes `[Day1, Night1, Day2, Night2, Away]` in half-degrees Celsius.                                                                                                                                                                |
+| **`0x0006`** | 6   | R/W    | 5 bytes    | `0x0147`              | **Cool Setpoints (`degE`)**: 5 bytes `[Day1, Night1, Day2, Night2, Away]` in half-degrees Celsius.                                                                                                                                                                |
+| **`0x0007`** | 7   | R/W    | 6 bytes    | `0x014F`              | **Slab / Floor Setpoints (`degE`)**: 6 bytes `[Day1, Night1, Day2, Night2, Away, Extra]` in half-degrees Celsius.                                                                                                                                                 |
+| **`0x0009`** | 9   | R/W    | 5 bytes    | `0x0157`              | **Fan Schedule**: 5 bytes `[Day1, Night1, Day2, Night2, Away]` (`0`=Auto/0%, `1`=On/100%, or `0..10` for 10% steps).                                                                                                                                              |
+| **`0x000D`** | 13  | R/W    | 5 bytes    | `0x011F`              | **Sensor Configuration**: 5 sensor input assignment bytes (`0`=None, `2`=Floor Sensor). Four `0`s and one `2` sets `SlabSetpoint` (Bit 2, Floor-Only and clears Bits 0/1); one or more `2`s alongside air sensors sets `RoomAndSlab` (Bit 8, Room+Floor).         |
+| **`0x0026`** | 38  | Read   | 1 byte     | `0x013E`              | **Active 16-Bit Setpoint Bank Selector**: `B3` (`0..5`) selects which setpoint property (`0,3`$\rightarrow$`0x0028`, `1`$\rightarrow$`0x002A`, `2`$\rightarrow$`0x002C`, `4`$\rightarrow$`0x002E`, `5`$\rightarrow$`0x0030`) holds the device's 16-bit setpoints. |
+| **`0x0028`** | 40  | R/W    | 8 bytes    | `0x013E`              | **16-Bit Setpoint Bank 0**: Three `uint16 LE` setpoints (`[Day, Night, Away]` at `+0, +2, +4`, `degH`) + 2 reserved bytes.                                                                                                                                        |
+| **`0x002A`** | 42  | R/W    | 8 bytes    | `0x013E`              | **16-Bit Setpoint Bank 1**: Same 8-byte layout as `0x0028` (when selected by `PropID 0x0026 == 1`).                                                                                                                                                               |
+| **`0x002C`** | 44  | R/W    | 8 bytes    | `0x013E`              | **16-Bit Setpoint Bank 2**: Same 8-byte layout as `0x0028` (when selected by `PropID 0x0026 == 2`).                                                                                                                                                               |
+| **`0x002E`** | 46  | R/W    | 8 bytes    | `0x013E`              | **16-Bit Setpoint Bank 4**: Same 8-byte layout as `0x0028` (when selected by `PropID 0x0026 == 4`).                                                                                                                                                               |
+| **`0x0030`** | 48  | R/W    | 8 bytes    | `0x013E`              | **16-Bit Setpoint Bank 5**: Same 8-byte layout as `0x0028` (when selected by `PropID 0x0026 == 5`).                                                                                                                                                               |
+| **`0x00A3`** | 163 | Read   | 2 bytes    | `0x011F`              | **Humidity Capability Flags**: `B3 != 0` enables `HumiditySetMax` (`Bit 5`, polls `0x00A4`); `B4 != 0` enables `HumiditySetMin` (`Bit 6`, polls `0x00A5`).                                                                                                        |
+| **`0x00A4`** | 164 | R/W    | 5 bytes    | `0x0151`              | **Humidity Maximum Setpoint (Dehumidify)**: `B3` = Max RH% (`0..100%`) + 4 configuration bytes.                                                                                                                                                                   |
+| **`0x00A5`** | 165 | R/W    | 5 bytes    | `0x0152`              | **Humidity Minimum Setpoint (Humidify)**: `B3` = Min RH% (`0..100%`) + 4 configuration bytes.                                                                                                                                                                     |
