@@ -4,7 +4,7 @@
       "user": {
         "title": "Tekmar Gateway 482 Configuration",
         "data": {
-          "name": "Sensor Prefix",
+          "name": "Gateway Name",
           "host": "Packet Server Address",
           "port": "Packet Server Port"
         },
