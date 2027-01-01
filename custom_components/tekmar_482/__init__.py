@@ -24,6 +24,15 @@ PLATFORMS: list[str] = [
 type TekmarConfigEntry = ConfigEntry[hub.TekmarHub]
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate an old config entry."""
+    if entry.version > 1:
+        # Downgraded from a future version we cannot read.
+        return False
+
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: TekmarConfigEntry) -> bool:
     """Set up a Tekmar Gateway from config entry."""
     tekmar_gateway = hub.TekmarHub(
