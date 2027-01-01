@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from homeassistant.components.climate import ClimateEntity
 from homeassistant.components.climate.const import (
-    ATTR_TARGET_TEMP_HIGH,
-    ATTR_TARGET_TEMP_LOW,
     FAN_AUTO,
     FAN_ON,
     PRESET_AWAY,
     PRESET_HOME,
     PRESET_SLEEP,
     ClimateEntityFeature as Feature,
+    ClimateServiceArgument,
     HVACAction,
     HVACMode,
 )
@@ -57,7 +56,7 @@ class ThaClimateBase(ThaEntity, ClimateEntity):
 class ThaClimateThermostat(ThaClimateBase):
     """A Tekmar thermostat entity."""
 
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_max_humidity = 80
     _attr_min_humidity = 20
 
@@ -129,7 +128,7 @@ class ThaClimateThermostat(ThaClimateBase):
         return supported_features
 
     @property
-    def current_temperature(self):
+    def native_current_temperature(self):
         """Return the current temperature."""
         if (
             self._tekmar_tha.current_temperature == ThaValue.NA_16
@@ -278,7 +277,7 @@ class ThaClimateThermostat(ThaClimateBase):
         return None
 
     @property
-    def target_temperature(self):
+    def native_target_temperature(self):
         """Return the target temperature."""
         if self._tekmar_tha.tha_device["attributes"].ZoneHeating == 1:
             this_device_setpoint = self._tekmar_tha.heat_setpoint
@@ -301,7 +300,7 @@ class ThaClimateThermostat(ThaClimateBase):
             return None
 
     @property
-    def target_temperature_high(self):
+    def native_target_temperature_high(self):
         """Return the target temperature high."""
         if (
             self._tekmar_tha.cool_setpoint == ThaValue.NA_8
@@ -316,7 +315,7 @@ class ThaClimateThermostat(ThaClimateBase):
             return None
 
     @property
-    def target_temperature_low(self):
+    def native_target_temperature_low(self):
         """Return the target temperature low."""
         if (
             self._tekmar_tha.heat_setpoint == ThaValue.NA_8
@@ -343,8 +342,8 @@ class ThaClimateThermostat(ThaClimateBase):
                 cool_setpoint = kwargs.get(ATTR_TEMPERATURE)
 
         elif self.supported_features & Feature.TARGET_TEMPERATURE_RANGE:
-            heat_setpoint = kwargs.get(ATTR_TARGET_TEMP_LOW)
-            cool_setpoint = kwargs.get(ATTR_TARGET_TEMP_HIGH)
+            heat_setpoint = kwargs.get(ClimateServiceArgument.TARGET_TEMP_LOW)
+            cool_setpoint = kwargs.get(ClimateServiceArgument.TARGET_TEMP_HIGH)
 
         if heat_setpoint is not None:
             heat_setpoint = int(round(degCtoE(heat_setpoint), 0))
