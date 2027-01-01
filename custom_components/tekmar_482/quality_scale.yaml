@@ -48,8 +48,10 @@ rules:
     status: done
     comment: The hub is stored in ConfigEntry.runtime_data, typed as TekmarConfigEntry.
   test-before-configure:
-    status: todo
-    comment: The config flow validates host and port format but does not connect to the packet server.
+    status: done
+    comment: >-
+      The user, reconfigure, and repair flows connect to the packet server and
+      wait for the gateway to answer a ProtocolVersion request.
   test-before-setup:
     status: done
     comment: async_init_tha raises ConfigEntryNotReady when the connection or inventory fails.
