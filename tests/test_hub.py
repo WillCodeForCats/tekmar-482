@@ -339,7 +339,7 @@ def register_thermostat(hass, config_entry, address, suffixes, **device_kwargs):
         .async_get_or_create(
             platform,
             DOMAIN,
-            f"{config_entry.entry_id}-527-{address}-{suffix}",
+            f"{config_entry.entry_id}-{address}-{suffix}",
             config_entry=config_entry,
             device_id=device.id,
             disabled_by=disabled_by,
@@ -386,11 +386,11 @@ async def test_taking_address_moves_device_and_entities(
     ent_reg = er.async_get(hass)
     for platform, suffix, disabled_by in THERMOSTAT_ENTITIES:
         entry = ent_reg.async_get(entities[suffix])
-        assert entry.unique_id == f"entry_1-527-1005-{suffix}"
+        assert entry.unique_id == f"entry_1-1005-{suffix}"
         assert entry.device_id == device.id
         assert entry.disabled_by is disabled_by
         assert (
-            ent_reg.async_get_entity_id(platform, DOMAIN, f"entry_1-527-1001-{suffix}")
+            ent_reg.async_get_entity_id(platform, DOMAIN, f"entry_1-1001-{suffix}")
             is None
         )
 
@@ -442,9 +442,7 @@ async def test_taking_address_replaces_leftovers_at_new_address(
     assert ent_reg.async_get(leftover_entities["climate"]) is None
     assert ent_reg.async_get(leftover_entities["outdoor-only"]) is None
     assert dev_reg.async_get(device.id).identifiers == {(DOMAIN, 1005)}
-    assert (
-        ent_reg.async_get(entities["climate"]).unique_id == "entry_1-527-1005-climate"
-    )
+    assert ent_reg.async_get(entities["climate"]).unique_id == "entry_1-1005-climate"
     mock_reload.assert_called_once_with("entry_1")
 
 
@@ -468,12 +466,9 @@ async def test_taking_address_in_use_does_not_move(
     ent_reg = er.async_get(hass)
     assert dev_reg.async_get(device.id).identifiers == {(DOMAIN, 1001)}
     assert dev_reg.async_get(other_device.id).identifiers == {(DOMAIN, 1005)}
+    assert ent_reg.async_get(entities["climate"]).unique_id == "entry_1-1001-climate"
     assert (
-        ent_reg.async_get(entities["climate"]).unique_id == "entry_1-527-1001-climate"
-    )
-    assert (
-        ent_reg.async_get(other_entities["climate"]).unique_id
-        == "entry_1-527-1005-climate"
+        ent_reg.async_get(other_entities["climate"]).unique_id == "entry_1-1005-climate"
     )
     mock_reload.assert_called_once_with("entry_1")
 
@@ -500,10 +495,8 @@ async def test_taking_address_leaves_other_gateway_device(
     (other_device,) = dr.async_entries_for_config_entry(dr.async_get(hass), "entry_2")
     assert (DOMAIN, 1001) in other_device.identifiers
     ent_reg = er.async_get(hass)
-    assert (
-        ent_reg.async_get(entities["climate"]).unique_id == "entry_1-527-1005-climate"
-    )
-    assert ent_reg.async_get_entity_id("climate", DOMAIN, "entry_2-527-1001-climate")
+    assert ent_reg.async_get(entities["climate"]).unique_id == "entry_1-1005-climate"
+    assert ent_reg.async_get_entity_id("climate", DOMAIN, "entry_2-1001-climate")
     mock_reload.assert_called_once_with("entry_1")
 
 
@@ -524,7 +517,7 @@ async def test_taking_address_twice_before_reload(hass, hub, config_entry, mock_
     assert dr.async_get(hass).async_get(device.id).identifiers == {(DOMAIN, 1007)}
     assert (
         er.async_get(hass).async_get(entities["climate"]).unique_id
-        == "entry_1-527-1007-climate"
+        == "entry_1-1007-climate"
     )
     mock_reload.assert_called_once_with("entry_1")
 
