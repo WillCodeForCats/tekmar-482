@@ -63,6 +63,17 @@ def _strip_model(entry_id: str, unique_id: str, models: set[str]) -> str | None:
     return f"{prefix}{address}-{suffix}"
 
 
+def _is_current_model(dev_reg: dr.DeviceRegistry, entity: er.RegistryEntry) -> bool:
+    """Return True if the entity's unique id has its device's current model."""
+    if entity.device_id is None:
+        return False
+    device = dev_reg.async_get(entity.device_id)
+    if device is None or device.model is None:
+        return False
+    prefix = f"{entity.config_entry_id}-"
+    return entity.unique_id.startswith(f"{prefix}{device.model}-")
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: TekmarConfigEntry) -> bool:
     """Set up a Tekmar Gateway from config entry."""
     tekmar_gateway = hub.TekmarHub(
