@@ -103,6 +103,49 @@ async def test_user_flow_creates_entry(hass, mock_setup_entry, mock_test_connect
     mock_test_connection.assert_awaited_once_with("gateway.local", 3000)
 
 
+@pytest.mark.parametrize("name", ["", "   "])
+async def test_user_flow_recovers_from_blank_name(hass, mock_setup_entry, name):
+    """Test the user step rejects a blank name, then accepts and trims a real one."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_NAME: name, CONF_HOST: "192.168.1.50", CONF_PORT: 3000},
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert result["errors"] == {CONF_NAME: "invalid_name"}
+    mock_setup_entry.assert_not_awaited()
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_NAME: " tekmarNet ", CONF_HOST: "192.168.1.50", CONF_PORT: 3000},
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "tekmarNet"
+    assert result["data"][CONF_NAME] == "tekmarNet"
+    assert result["result"].unique_id == "tekmarNet"
+
+
+async def test_user_flow_stores_port_as_int(hass, mock_setup_entry):
+    """Test a float port, as the number selector returns, is stored as an int."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_NAME: "tekmarNet", CONF_HOST: "192.168.1.50", CONF_PORT: 3000.0},
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert isinstance(result["data"][CONF_PORT], int)
+
+
 @pytest.mark.parametrize(
     ("user_input", "errors"),
     [

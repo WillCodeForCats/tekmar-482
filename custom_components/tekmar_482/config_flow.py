@@ -9,7 +9,13 @@ from homeassistant.config_entries import ConfigEntry, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult
-import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.selector import (
+    BooleanSelector,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    TextSelector,
+)
 import voluptuous as vol
 
 from .const import (
@@ -21,6 +27,13 @@ from .const import (
     DOMAIN,
 )
 from .helpers import async_test_connection, host_valid
+
+# NumberSelector returns a float. The port range is checked in the flow steps so
+# the form can show the invalid_tcp_port error.
+PORT_SELECTOR = vol.All(
+    NumberSelector(NumberSelectorConfig(mode=NumberSelectorMode.BOX)),
+    vol.Coerce(int),
+)
 
 
 @callback
@@ -37,12 +50,14 @@ def generate_config_schema(step_id: str, user_input: dict[str, Any]) -> vol.Sche
     schema: dict[vol.Marker, Any] = {}
 
     if step_id == "user":
-        schema |= {vol.Required(CONF_NAME, default=user_input[CONF_NAME]): cv.string}
+        schema |= {
+            vol.Required(CONF_NAME, default=user_input[CONF_NAME]): TextSelector()
+        }
 
     if step_id in ["reconfigure", "user"]:
         schema |= {
-            vol.Required(CONF_HOST, default=user_input[CONF_HOST]): cv.string,
-            vol.Required(CONF_PORT, default=user_input[CONF_PORT]): vol.Coerce(int),
+            vol.Required(CONF_HOST, default=user_input[CONF_HOST]): TextSelector(),
+            vol.Required(CONF_PORT, default=user_input[CONF_PORT]): PORT_SELECTOR,
         }
 
     return vol.Schema(schema)
@@ -69,9 +84,12 @@ class TekmarGatewayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors = {}
 
         if user_input is not None:
+            user_input[CONF_NAME] = user_input[CONF_NAME].strip()
             user_input[CONF_HOST] = user_input[CONF_HOST].lower()
 
-            if not host_valid(user_input[CONF_HOST]):
+            if not user_input[CONF_NAME]:
+                errors[CONF_NAME] = "invalid_name"
+            elif not host_valid(user_input[CONF_HOST]):
                 errors[CONF_HOST] = "invalid_host"
             elif user_input[CONF_HOST] in tekmar_482_entries(self.hass):
                 errors[CONF_HOST] = "already_configured"
@@ -175,7 +193,7 @@ class TekmarGatewayOptionsFlowHandler(OptionsFlow):
                 {
                     vol.Optional(
                         CONF_SETBACK_ENABLE, default=user_input[CONF_SETBACK_ENABLE]
-                    ): cv.boolean,
+                    ): BooleanSelector(),
                 },
             ),
             errors=errors,
