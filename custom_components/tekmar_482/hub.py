@@ -7,7 +7,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
@@ -29,6 +29,7 @@ from .const import (
     ThaType,
     ThaValue,
 )
+from .entity import FLOOR_ENTITIES
 from .trpc.fields import Record
 from .trpc.msg import TrpcPacket, name_from_methodID
 from .trpc.sock import TrpcSocket
@@ -254,6 +255,10 @@ class TekmarHub:
                 await new_thermostat.init_device()
                 self.tha_devices.append(new_thermostat)
 
+                # A floor sensor added since the last setup
+                if self._tha_inventory[address]["attributes"].has_floor:
+                    self._enable_floor_entities(new_thermostat)
+
             elif DEVICE_TYPES[self._tha_inventory[address]["type"]] == ThaType.SETPOINT:
                 new_setpoint = TekmarSetpoint(
                     address, self._tha_inventory[address], self
@@ -466,6 +471,14 @@ class TekmarHub:
                 await getattr(gateway, setter)(*(b[f] for f in fields))
 
         elif tha_method in _DEVICE_UPDATES:
+            if b["address"] not in self._tha_inventory:
+                _LOGGER.warning(
+                    "Device address %s not in inventory. Reloading integration...",
+                    b["address"],
+                )
+                self._schedule_reload()
+                return
+
             setter, fields = _DEVICE_UPDATES[tha_method]
             for device in self.tha_devices:
                 if device.device_id == b["address"]:
@@ -486,18 +499,65 @@ class TekmarHub:
             self._schedule_reload()
 
         elif tha_method == "DeviceAttributes":
-            _LOGGER.debug(
-                "Ignoring attributes from %s in run: received %s setup with %s",
-                b["address"],
-                int(b["attributes"]),
-                self._tha_inventory[b["address"]]["attributes"].attrs,
-            )
+            try:
+                attributes = self._tha_inventory[b["address"]]["attributes"]
+                old_attrs = attributes.attrs
+                had_floor = attributes.has_floor
+                new_attrs = int(b["attributes"])
+                attributes.attrs = new_attrs
+                _LOGGER.debug(
+                    "Updated attributes for %s in run: %s -> %s",
+                    b["address"],
+                    old_attrs,
+                    new_attrs,
+                )
+                if old_attrs != new_attrs:
+                    for device in self.tha_devices:
+                        if device.device_id == b["address"]:
+                            if isinstance(device, TekmarThermostat):
+                                if not had_floor and attributes.has_floor:
+                                    self._enable_floor_entities(device)
+                                device.request_attribute_state()
+                            await device.publish_updates()
+            except KeyError as e:
+                _LOGGER.warning(
+                    "Device address %s not in inventory. Reloading integration...",
+                    e,
+                )
+                self._schedule_reload()
 
         elif tha_method in ("NullMethod", "DateTime"):
             pass
 
         else:
             _LOGGER.warning("Unhandled method: %s", tha_method)
+
+    def _enable_floor_entities(self, device: "TekmarThermostat") -> None:
+        """Enable floor entities the integration disabled at setup.
+
+        They were registered disabled because the thermostat reported no
+        floor sensor at setup. Entities a user disabled are left alone, and
+        nothing is enabled if the entry is set to disable new entities.
+        Home Assistant reloads the entry after enabling them.
+        """
+        config_entry = self._hass.config_entries.async_get_entry(self._entry_id)
+        if config_entry and config_entry.pref_disable_new_entities:
+            return
+
+        registry = er.async_get(self._hass)
+        prefix = f"{self._entry_id}-{device.device_id}"
+
+        for platform, suffix in FLOOR_ENTITIES:
+            entity_id = registry.async_get_entity_id(
+                platform, DOMAIN, f"{prefix}-{suffix}"
+            )
+            if entity_id is None:
+                continue
+
+            entry = registry.async_get(entity_id)
+            if entry and entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
+                _LOGGER.debug("Enabling %s: floor sensor detected", entity_id)
+                registry.async_update_entity(entity_id, disabled_by=None)
 
     async def _async_handle_active_demand(self, b: Record) -> None:
         """Store active demand and request the mode setting for thermostats."""
@@ -773,6 +833,10 @@ class TekmarThermostat:
             )
         )
 
+        self.request_attribute_state()
+
+    def request_attribute_state(self) -> None:
+        """Request attribute-dependent device state."""
         if self.setback_enable is True:
             if self.tha_device["attributes"].ZoneCooling:
                 self.hub.queue_message(
@@ -826,6 +890,35 @@ class TekmarThermostat:
                     )
                 )
 
+            if (
+                self.tha_device["attributes"].SlabSetpoint
+                or self.tha_device["attributes"].RoomAndSlab
+            ):
+                self.hub.queue_message(
+                    TrpcPacket(
+                        service="Request",
+                        method="SlabSetpoint",
+                        address=self._id,
+                        setback=0x00,
+                    )
+                )
+                self.hub.queue_message(
+                    TrpcPacket(
+                        service="Request",
+                        method="SlabSetpoint",
+                        address=self._id,
+                        setback=0x03,
+                    )
+                )
+                self.hub.queue_message(
+                    TrpcPacket(
+                        service="Request",
+                        method="SlabSetpoint",
+                        address=self._id,
+                        setback=0x06,
+                    )
+                )
+
         else:
             if self.tha_device["attributes"].ZoneCooling:
                 self.hub.queue_message(
@@ -842,6 +935,19 @@ class TekmarThermostat:
                     TrpcPacket(
                         service="Request",
                         method="HeatSetpoint",
+                        address=self._id,
+                        setback=ThaSetback.CURRENT,
+                    )
+                )
+
+            if (
+                self.tha_device["attributes"].SlabSetpoint
+                or self.tha_device["attributes"].RoomAndSlab
+            ):
+                self.hub.queue_message(
+                    TrpcPacket(
+                        service="Request",
+                        method="SlabSetpoint",
                         address=self._id,
                         setback=ThaSetback.CURRENT,
                     )
@@ -865,13 +971,15 @@ class TekmarThermostat:
                 )
             )
 
-        if self.tha_device["attributes"].SlabSetpoint:
+        if (
+            self.tha_device["attributes"].SlabSetpoint
+            or self.tha_device["attributes"].RoomAndSlab
+        ) and self.hub.tha_pr_ver == 3:
             self.hub.queue_message(
                 TrpcPacket(
                     service="Request",
-                    method="SlabSetpoint",
+                    method="CurrentFloorTemperature",
                     address=self._id,
-                    setback=ThaSetback.CURRENT,
                 )
             )
 
@@ -1035,6 +1143,21 @@ class TekmarThermostat:
             return None
 
     @property
+    def slab_setpoint_day(self) -> str:
+        """Return the slab setpoint day in degE."""
+        return self._tha_slab_setpoints[0x00]
+
+    @property
+    def slab_setpoint_night(self) -> str:
+        """Return the slab setpoint night in degE."""
+        return self._tha_slab_setpoints[0x01]
+
+    @property
+    def slab_setpoint_away(self) -> str:
+        """Return the slab setpoint away in degE."""
+        return self._tha_slab_setpoints[0x02]
+
+    @property
     def active_demand(self) -> str:
         """Return the active demand."""
         return self._tha_active_demand
@@ -1141,7 +1264,19 @@ class TekmarThermostat:
         )
 
     async def set_slab_setpoint(self, setpoint: int, setback: int) -> None:
-        """Store a slab setpoint (degE) for a setback state and notify."""
+        """Store a slab setpoint (degE) for a setback state and notify.
+
+        Some thermostats (532, 552) report a slab setpoint of 0 (0°C) while
+        their mode is off, though the stored setpoint is unchanged. A real
+        slab setpoint can't be 0, so keep the last known value instead.
+        """
+        if setpoint == 0:
+            _LOGGER.debug(
+                "Ignoring slab setpoint 0 for device %s setback %s",
+                self._id,
+                setback,
+            )
+            return
         self._tha_slab_setpoints[SETBACK_SETPOINT_MAP[setback]] = setpoint
         await self.publish_updates()
 

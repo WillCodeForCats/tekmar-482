@@ -7,33 +7,34 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import TekmarConfigEntry
 from .const import (
     DEVICE_FEATURES,
     DEVICE_TYPES,
-    DOMAIN,
     SETBACK_DESCRIPTION,
     SETBACK_STATE,
     TN_ERRORS,
     ThaActiveDemand,
+    ThaDeviceMode,
     ThaType,
     ThaValue,
 )
+from .entity import ThaEntity
 from .helpers import degHtoC, regBytes
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: TekmarConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Setup entry."""
-    hub = hass.data[DOMAIN][config_entry.entry_id]
+    hub = config_entry.runtime_data
 
     entities = []
 
@@ -45,6 +46,7 @@ async def async_setup_entry(
         if DEVICE_TYPES[device.tha_device["type"]] == ThaType.THERMOSTAT:
             entities.append(CurrentTemperature(device, config_entry))
             entities.append(SetbackState(device, config_entry))
+            entities.append(ActiveDemand(device, config_entry))
 
             if DEVICE_FEATURES[device.tha_device["type"]][
                 "humid"
@@ -60,46 +62,14 @@ async def async_setup_entry(
             entities.append(CurrentTemperature(device, config_entry))
             entities.append(SetbackState(device, config_entry))
             entities.append(SetpointTarget(device, config_entry))
-            entities.append(SetpointDemand(device, config_entry))
+            entities.append(ActiveDemand(device, config_entry))
 
     if entities:
         async_add_entities(entities)
 
 
-class ThaSensorBase(SensorEntity):
+class ThaSensorBase(ThaEntity, SensorEntity):
     """Base class for Tekmar sensor entities."""
-
-    _attr_has_entity_name = True
-    _attr_should_poll = False
-
-    def __init__(self, tekmar_tha, config_entry):
-        """Initialize the sensor."""
-        self._tekmar_tha = tekmar_tha
-        self._config_entry = config_entry
-        self._attr_device_info = tekmar_tha.device_info
-
-    @property
-    def available(self) -> bool:
-        """Return the available."""
-        return self._tekmar_tha.online and self._tekmar_tha.hub.online
-
-    @property
-    def config_entry_id(self):
-        """Return the config entry id."""
-        return self._config_entry.entry_id
-
-    @property
-    def config_entry_name(self):
-        """Return the config entry name."""
-        return self._config_entry.data["name"]
-
-    async def async_added_to_hass(self):
-        """Added to hass."""
-        self._tekmar_tha.register_callback(self.async_write_ha_state)
-
-    async def async_will_remove_from_hass(self):
-        """Will remove from hass."""
-        self._tekmar_tha.remove_callback(self.async_write_ha_state)
 
 
 class OutdoorTemprature(ThaSensorBase):
@@ -225,8 +195,7 @@ class CurrentTemperature(ThaSensorBase):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}"
-            f"-{self._tekmar_tha.device_id}-current-temperature"
+            f"{self.config_entry_id}-{self._tekmar_tha.device_id}-current-temperature"
         )
 
     @property
@@ -264,7 +233,7 @@ class CurrentFloorTemperature(ThaSensorBase):
     def unique_id(self) -> str:
         """Return the unique id."""
         return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
+            f"{self.config_entry_id}-"
             f"{self._tekmar_tha.device_id}-current-floor-temperature"
         )
 
@@ -276,7 +245,10 @@ class CurrentFloorTemperature(ThaSensorBase):
     @property
     def entity_registry_enabled_default(self) -> bool:
         """Return the entity registry enabled default."""
-        return self._tekmar_tha.tha_device["attributes"].SlabSetpoint
+        return bool(
+            self._tekmar_tha.tha_device["attributes"].SlabSetpoint
+            or self._tekmar_tha.tha_device["attributes"].RoomAndSlab
+        )
 
     @property
     def available(self) -> bool:
@@ -311,10 +283,7 @@ class RelativeHumidity(ThaSensorBase):
     @property
     def unique_id(self) -> str:
         """Return the unique id."""
-        return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
-            f"{self._tekmar_tha.device_id}-relative-humidity"
-        )
+        return f"{self.config_entry_id}-{self._tekmar_tha.device_id}-relative-humidity"
 
     @property
     def name(self) -> str:
@@ -346,10 +315,7 @@ class SetbackState(ThaSensorBase):
     @property
     def unique_id(self) -> str:
         """Return the unique id."""
-        return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
-            f"{self._tekmar_tha.device_id}-setback-state"
-        )
+        return f"{self.config_entry_id}-{self._tekmar_tha.device_id}-setback-state"
 
     @property
     def name(self) -> str:
@@ -403,10 +369,7 @@ class SetpointTarget(ThaSensorBase):
     @property
     def unique_id(self) -> str:
         """Return the unique id."""
-        return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
-            f"{self._tekmar_tha.device_id}-setpoint-target"
-        )
+        return f"{self.config_entry_id}-{self._tekmar_tha.device_id}-setpoint-target"
 
     @property
     def name(self) -> str:
@@ -431,23 +394,18 @@ class SetpointTarget(ThaSensorBase):
             return None
 
 
-class SetpointDemand(ThaSensorBase):
-    """Current setpoint demand for a Tekmar setpoint control."""
+class ActiveDemand(ThaSensorBase):
+    """Current active demand (off, idle, heat or cool) for a Tekmar device."""
 
     _attr_icon = "mdi:format-list-bulleted"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["off"] + [demand.name.lower() for demand in ThaActiveDemand]
+    _attr_translation_key = "active_demand"
 
     @property
     def unique_id(self) -> str:
         """Return the unique id."""
-        return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
-            f"{self._tekmar_tha.device_id}-active-demand"
-        )
-
-    @property
-    def name(self) -> str:
-        """Return the name."""
-        return "Active Demand"
+        return f"{self.config_entry_id}-{self._tekmar_tha.device_id}-active-demand"
 
     @property
     def available(self) -> bool:
@@ -463,8 +421,12 @@ class SetpointDemand(ThaSensorBase):
     @property
     def native_value(self):
         """Return the native value."""
+        # Thermostats can also have 'off' mode
+        if getattr(self._tekmar_tha, "mode_setting", None) == ThaDeviceMode.OFF:
+            return "off"
+
         try:
-            return ThaActiveDemand(self._tekmar_tha.active_demand).name
+            return ThaActiveDemand(self._tekmar_tha.active_demand).name.lower()
 
         except (KeyError, ValueError):
             return None
