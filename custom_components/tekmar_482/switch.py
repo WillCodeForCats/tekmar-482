@@ -3,21 +3,22 @@
 from __future__ import annotations
 
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DEVICE_FEATURES, DEVICE_TYPES, DOMAIN, ThaType, ThaValue
+from . import TekmarConfigEntry
+from .const import DEVICE_FEATURES, DEVICE_TYPES, ThaType, ThaValue
+from .entity import ThaEntity
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: TekmarConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Setup entry."""
-    hub = hass.data[DOMAIN][config_entry.entry_id]
+    hub = config_entry.runtime_data
 
     entities = []
 
@@ -47,40 +48,8 @@ async def async_setup_entry(
         async_add_entities(entities)
 
 
-class ThaSwitchBase(SwitchEntity):
+class ThaSwitchBase(ThaEntity, SwitchEntity):
     """Base class for Tekmar switch entities."""
-
-    _attr_has_entity_name = True
-    _attr_should_poll = False
-
-    def __init__(self, tekmar_tha, config_entry):
-        """Initialize the switch."""
-        self._tekmar_tha = tekmar_tha
-        self._config_entry = config_entry
-        self._attr_device_info = tekmar_tha.device_info
-
-    @property
-    def available(self) -> bool:
-        """Return the available."""
-        return self._tekmar_tha.online and self._tekmar_tha.hub.online
-
-    @property
-    def config_entry_id(self):
-        """Return the config entry id."""
-        return self._config_entry.entry_id
-
-    @property
-    def config_entry_name(self):
-        """Return the config entry name."""
-        return self._config_entry.data["name"]
-
-    async def async_added_to_hass(self):
-        """Added to hass."""
-        self._tekmar_tha.register_callback(self.async_write_ha_state)
-
-    async def async_will_remove_from_hass(self):
-        """Will remove from hass."""
-        self._tekmar_tha.remove_callback(self.async_write_ha_state)
 
 
 class ThaSetpointGroup(ThaSwitchBase):
@@ -163,10 +132,7 @@ class EmergencyHeat(ThaSwitchBase):
     @property
     def unique_id(self) -> str:
         """Return the unique id."""
-        return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
-            f"{self._tekmar_tha.device_id}-emergency-heat"
-        )
+        return f"{self.config_entry_id}-{self._tekmar_tha.device_id}-emergency-heat"
 
     @property
     def name(self) -> str:
@@ -197,10 +163,7 @@ class ConfigVentMode(ThaSwitchBase):
     @property
     def unique_id(self) -> str:
         """Return the unique id."""
-        return (
-            f"{self.config_entry_id}-{self._tekmar_tha.model}-"
-            f"{self._tekmar_tha.device_id}-config-vent-mode"
-        )
+        return f"{self.config_entry_id}-{self._tekmar_tha.device_id}-config-vent-mode"
 
     @property
     def name(self) -> str:

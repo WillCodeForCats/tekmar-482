@@ -37,6 +37,9 @@ STORAGE_KEY = DOMAIN
 # Seconds allowed for the gateway to report its inventory during setup.
 SETUP_TIMEOUT = 120
 
+# Seconds allowed for the gateway to answer the config flow connection test.
+CONNECTION_TEST_TIMEOUT = 5
+
 # from voluptuous/validators.py
 DOMAIN_REGEX = re.compile(
     # start anchor, because fullmatch is not available in python 2.7
@@ -431,6 +434,11 @@ class _DeviceAttributes(ctypes.LittleEndianStructure):
         ("ZoneCooling", c_uint, 1),
         ("SlabSetpoint", c_uint, 1),
         ("FanPercent", c_uint, 1),
+        ("RelativeHumidity", c_uint, 1),
+        ("HumiditySetMax", c_uint, 1),
+        ("HumiditySetMin", c_uint, 1),
+        ("SetpointDevice", c_uint, 1),
+        ("RoomAndSlab", c_uint, 1),
     ]
 
 
@@ -439,6 +447,11 @@ class DeviceAttributes(ctypes.Union):
 
     _anonymous_ = ("bit",)
     _fields_ = [("bit", _DeviceAttributes), ("attrs", c_uint)]
+
+    @property
+    def has_floor(self) -> bool:
+        """Return True if the device reports a floor (slab) sensor."""
+        return bool(self.SlabSetpoint or self.RoomAndSlab)
 
 
 TN_ERRORS = {

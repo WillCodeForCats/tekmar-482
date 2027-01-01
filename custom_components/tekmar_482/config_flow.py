@@ -20,7 +20,7 @@ from .const import (
     DEFAULT_SETBACK_ENABLE,
     DOMAIN,
 )
-from .helpers import host_valid
+from .helpers import async_test_connection, host_valid
 
 
 @callback
@@ -51,7 +51,8 @@ def generate_config_schema(step_id: str, user_input: dict[str, Any]) -> vol.Sche
 class TekmarGatewayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Tekmar Gateway configflow."""
 
-    VERSION = 1
+    VERSION = 2
+    MINOR_VERSION = 0
 
     @staticmethod
     @callback
@@ -76,6 +77,10 @@ class TekmarGatewayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors[CONF_HOST] = "already_configured"
             elif user_input[CONF_PORT] < 1 or user_input[CONF_PORT] > 65535:
                 errors[CONF_PORT] = "invalid_tcp_port"
+            elif error := await async_test_connection(
+                user_input[CONF_HOST], user_input[CONF_PORT]
+            ):
+                errors["base"] = error
             else:
                 await self.async_set_unique_id(user_input[CONF_NAME])
                 self._abort_if_unique_id_configured()
@@ -91,15 +96,7 @@ class TekmarGatewayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_NAME, default=user_input[CONF_NAME]): cv.string,
-                    vol.Required(CONF_HOST, default=user_input[CONF_HOST]): cv.string,
-                    vol.Required(CONF_PORT, default=user_input[CONF_PORT]): vol.Coerce(
-                        int
-                    ),
-                },
-            ),
+            data_schema=generate_config_schema("user", user_input),
             errors=errors,
         )
 
@@ -123,6 +120,15 @@ class TekmarGatewayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors[CONF_HOST] = "already_configured"
             elif not 1 <= user_input[CONF_PORT] <= 65535:
                 errors[CONF_PORT] = "invalid_tcp_port"
+            elif error := await async_test_connection(
+                user_input[CONF_HOST], user_input[CONF_PORT]
+            ):
+                errors["base"] = error
+            elif user_input[CONF_HOST] in tekmar_482_entries(self.hass) - {
+                config_entry.data[CONF_HOST].lower()
+            }:
+                # Another entry may have claimed the host during the test.
+                errors[CONF_HOST] = "already_configured"
             else:
                 # The entry's update listener reloads the integration.
                 self.hass.config_entries.async_update_entry(
