@@ -466,7 +466,8 @@ async def test_floor_climate_shows_floor_state(hass, entry, hub):
     assert floor.target_temperature is None
 
     await device.set_current_floor_temperature(1530)  # degH, 68°F
-    await device.set_slab_setpoint(50, ThaSetback.CURRENT)  # degE
+    await device.set_setback_state(ThaSetback.OCC_2)
+    await device.set_slab_setpoint(50, ThaSetback.OCC_2)  # degE
 
     assert floor.current_temperature == pytest.approx(20)
     assert floor.target_temperature == 25
