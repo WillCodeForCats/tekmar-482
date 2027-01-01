@@ -51,7 +51,8 @@ def generate_config_schema(step_id: str, user_input: dict[str, Any]) -> vol.Sche
 class TekmarGatewayConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Tekmar Gateway configflow."""
 
-    VERSION = 1
+    VERSION = 2
+    MINOR_VERSION = 0
 
     @staticmethod
     @callback

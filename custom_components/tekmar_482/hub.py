@@ -544,7 +544,7 @@ class TekmarHub:
             return
 
         registry = er.async_get(self._hass)
-        prefix = f"{self._entry_id}-{device.model}-{device.device_id}"
+        prefix = f"{self._entry_id}-{device.device_id}"
 
         for platform, suffix in FLOOR_ENTITIES:
             entity_id = registry.async_get_entity_id(
