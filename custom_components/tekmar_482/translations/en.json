@@ -7,6 +7,11 @@
           "name": "Sensor Prefix",
           "host": "Packet Server Address",
           "port": "Packet Server Port"
+        },
+        "data_description": {
+          "name": "Name for this gateway, also used as the prefix for its device names. Each gateway needs a different name.",
+          "host": "Host name or IP address of the packet server. For the Tekmar Packet Server App on this Home Assistant system, use the host name shown on the app's page after it starts.",
+          "port": "TCP port of the packet server. The Tekmar Packet Server App uses 3000 by default."
         }
       },
       "reconfigure": {
@@ -14,6 +19,10 @@
         "data": {
           "host": "Packet Server Address",
           "port": "Packet Server Port"
+        },
+        "data_description": {
+          "host": "Host name or IP address of the packet server. For the Tekmar Packet Server App on this Home Assistant system, use the host name shown on the app's page after it starts.",
+          "port": "TCP port of the packet server. The Tekmar Packet Server App uses 3000 by default."
         }
       }
     },
@@ -35,6 +44,9 @@
         "title": "Tekmar Gateway 482 Options",
         "data": {
           "setback_enable": "Enable Setback Support"
+        },
+        "data_description": {
+          "setback_enable": "Use separate day, night, and away setpoints. Enable this if you use thermostat schedules or network scenes, such as a tekmar User Switch. When disabled, the gateway sets all of a device's setpoints to the same value."
         }
       }
     }
