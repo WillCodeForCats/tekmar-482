@@ -4,7 +4,7 @@ import asyncio
 import logging
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -192,9 +192,24 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 async def async_remove_config_entry_device(
-    hass: HomeAssistant, config_entry: ConfigEntry, device_entry: DeviceEntry
+    hass: HomeAssistant, config_entry: TekmarConfigEntry, device_entry: DeviceEntry
 ) -> bool:
     """Allow the user to delete a device from the UI."""
+    tekmar_hub = (
+        config_entry.runtime_data
+        if config_entry.state is ConfigEntryState.LOADED
+        else None
+    )
+
+    for domain, identifier in device_entry.identifiers:
+        if domain != DOMAIN:
+            continue
+        if tekmar_hub is not None:
+            await tekmar_hub.async_remove_device(identifier)
+        else:
+            await hub.async_remove_device_override(
+                hass, config_entry.entry_id, identifier
+            )
 
     return True
 
